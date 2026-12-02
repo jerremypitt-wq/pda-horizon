@@ -114,6 +114,7 @@ void HorizonConfig::resetToDefaults(void)
     rank = 0;
     group = 0;
     meshNode = 0;
+    timeMasterNode = 0;
     poiSeq = 0;
     favorites.clear();
 }
@@ -241,6 +242,13 @@ void HorizonConfig::load(void)
             char *end = nullptr;
             unsigned long v = strtoul(val, &end, 16);
             meshNode = (end && end != val) ? (uint32_t)v : 0;
+        }
+        else if (!strcmp(key, "timeMasterNode")) {
+            char *end = nullptr;
+            errno = 0;
+            unsigned long v = strtoul(val, &end, 16);
+            if (end != val && !*end && errno == 0 && v <= 0xFFFFFFFFUL)
+                timeMasterNode = (uint32_t)v;
         }
         else if (!strcmp(key, "poiSeq"))
             poiSeq = (uint16_t)parseInt(val, 0, 0, 65535);
