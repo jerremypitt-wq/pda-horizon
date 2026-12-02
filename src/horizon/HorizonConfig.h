@@ -51,7 +51,6 @@ class HorizonConfig
 
     // --- Свой номер узла (персист: история восстанавливается до линка с радио) ---
     uint32_t meshNode = 0; // 0 - радио ещё не представлялось
-    uint32_t timeMasterNode = 0; // trusted sender ID for HZT1; 0 disables remote time changes
 
     // --- Точки карты (см. docs/MAP.md): счётчик живых ID <node>-<seq> ---
     uint16_t poiSeq = 0; // монотонный; после сброса занятые пропускает mapAllocId
