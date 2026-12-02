@@ -288,6 +288,10 @@ const HorizonMessage *HorizonStore::findTextByReq(uint32_t reqId) const
 
 void HorizonStore::saveMessage(const HorizonMessage &m)
 {
+    // While compaction/recovery is pending, keep subsequent records in the
+    // bounded RAM model. The rewrite will persist the complete current model;
+    // never append behind a possibly torn tail.
+    if (rewritePending) return;
     File f = msgFs.open(kMsgPath, "a");
     if (!f) {
         ILOG_ERROR("Horizon: cannot append message journal");
