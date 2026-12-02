@@ -170,8 +170,6 @@ class HorizonUI
     void refreshBatteryInfo(void);
     void buildSetTools(void);
     void buildSetMaster(void);
-    void buildSetTimeMaster(void);
-    lv_obj_t *timeMasterInput = nullptr;
 
     // --- Инструменты Mesh ---
     void buildToolDetector(void);
@@ -331,7 +329,6 @@ class HorizonUI
     static void cbTile(lv_event_t *e);
     static void cbBack(lv_event_t *e);
     static void cbMasterRow(lv_event_t *e);
-    static void cbTimeMasterSave(lv_event_t *e);
     static void cbRow(lv_event_t *e);
     static void cbSend(lv_event_t *e);
     static void cbInputFocus(lv_event_t *e);
