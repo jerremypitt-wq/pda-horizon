@@ -3,6 +3,11 @@
 // The backup is deliberately retained until the staged file has been renamed
 // into place. hzAtomicRecover() completes an interrupted replacement at boot.
 #include <stdint.h>
+#if defined(ARCH_PORTDUINO)
+#include "PortduinoFS.h"
+#else
+#include "LittleFS.h"
+#endif
 #include <string>
 #include <utility>
 
