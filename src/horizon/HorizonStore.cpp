@@ -294,7 +294,8 @@ void HorizonStore::saveMessage(const HorizonMessage &m)
     if (rewritePending) return;
     File f = msgFs.open(kMsgPath, "a");
     if (!f) {
-        ILOG_ERROR("Horizon: cannot append message journal");
+        rewritePending = true; // next safe poll recreates the journal from RAM
+        ILOG_ERROR("Horizon: cannot append message journal; rewrite queued");
         return;
     }
     const bool ok = writeRecord(f, m);
