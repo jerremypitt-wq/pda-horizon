@@ -152,10 +152,10 @@ with open(os.path.join(root2, "firmware-hz", ".pio", "build", build.ENV,
 
 print("== build.py --help ==")
 r = subprocess.run([sys.executable, os.path.join(BUILD_DIR, "build.py"), "--help"],
-                   capture_output=True, text=True, encoding="utf-8")
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8")
 check("build-help", r.returncode == 0 and "шаг 1 из 2" in r.stdout, r.stdout + r.stderr)
 r = subprocess.run([sys.executable, os.path.join(BUILD_DIR, "package.py"), "--help"],
-                   capture_output=True, text=True, encoding="utf-8")
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8")
 check("package-help", r.returncode == 0 and "шаг 2 из 2" in r.stdout, r.stdout + r.stderr)
 
 print("== package.py: сквозная упаковка на синтетике ==")
@@ -231,7 +231,7 @@ def run_mk(build_d, out_d, extra=(), env=None):
         e.update(env)
     return subprocess.run([sys.executable, MP, "--build", build_d, "--out", out_d,
                            "--no-fs"] + list(extra),
-                          capture_output=True, text=True, env=e)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8", errors="replace", env=e)
 
 
 b5 = craft_build(os.path.join(TMP, "build5"))
@@ -330,7 +330,7 @@ with open(variant, "wb") as f:
             b"#define GPS_RX_PIN 18\n#define GPS_TX_PIN 17\n")
 OVP = os.path.join(REPO, "fw", "overlay.py")
 r = subprocess.run([sys.executable, OVP, "--fw", fwroot],
-                   capture_output=True, text=True)
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8", errors="replace")
 check("ov-exit1", r.returncode == 0, r.stdout + r.stderr)
 hzdst = os.path.join(fwroot, "src", "horizon")
 check("ov-marker", build.overlay_ok(fwroot))
@@ -347,7 +347,7 @@ check("ov-lvgl-backup", ovmod.LV_MEM_OLD in open(lv_header + ".stock-horizon", "
 for ram_kib, expected_bytes in ((6144, 4194304), (96, 98304)):
     source = f'#include "{lv_header}"\n#if LV_MEM_SIZE != {expected_bytes}U\n#error bad LVGL pool size\n#endif\n'
     result = subprocess.run(["g++", "-x", "c++", "-E", f"-DRAM_SIZE={ram_kib}", "-"],
-                            input=source, capture_output=True, text=True)
+                            input=source, capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8", errors="replace")
     check(f"ov-lvgl-size-{ram_kib}", result.returncode == 0, result.stderr)
 check("ov-target", os.path.isfile(os.path.join(hzdst, "horizon_target.h")))
 with open(os.path.join(REPO, "src", "horizon", "HorizonStrings.h"), "rb") as f:
@@ -359,7 +359,7 @@ stock = os.path.join(fwroot, "src", "graphics", "tftSetup.cpp.stock")
 check("ov-stock", os.path.isfile(stock)
       and open(stock, encoding="utf-8").read() == "// stock tft\n")
 r = subprocess.run([sys.executable, OVP, "--fw", fwroot],
-                   capture_output=True, text=True)
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8", errors="replace")
 check("ov-exit2", r.returncode == 0, r.stdout + r.stderr)
 check("ov-stock-once", open(stock, encoding="utf-8").read() == "// stock tft\n")
 check("ov-fs-idempotent", ovmod.FS_SAFE in open(fs_header, "rb").read())
@@ -374,19 +374,19 @@ with open(variant, "rb") as f:
 with open(variant, "wb") as f:
     f.write(updated_variant.replace(ovmod.GPS_SAFE, ovmod.GPS_SAFE_OLD))
 r = subprocess.run([sys.executable, OVP, "--fw", fwroot],
-                   capture_output=True, text=True)
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8", errors="replace")
 check("ov-gps-migrate", r.returncode == 0 and ovmod.GPS_SAFE in open(variant, "rb").read()
       and ovmod.GPS_STOCK in open(variant + ".stock-horizon", "rb").read())
 # Регрессия «замороженный оверлей»: протухшая копия обязана затоптаться повтором.
 with open(os.path.join(hzdst, "HorizonStrings.h"), "w") as f:
     f.write('constexpr const char *kFirmwareVersion = "0.0.0";\n')
 r = subprocess.run([sys.executable, OVP, "--fw", fwroot],
-                   capture_output=True, text=True)
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8", errors="replace")
 check("ov-exit3", r.returncode == 0, r.stdout + r.stderr)
 with open(os.path.join(hzdst, "HorizonStrings.h"), "rb") as f:
     check("ov-resync", f.read() == real_hz)
 r = subprocess.run([sys.executable, OVP, "--fw", fwroot, "--revert"],
-                   capture_output=True, text=True)
+                   capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8", errors="replace")
 check("ov-revert-exit", r.returncode == 0, r.stdout + r.stderr)
 check("ov-fs-revert", ovmod.FS_OLD in open(fs_header, "rb").read()
       and not os.path.exists(fs_header + ".stock-horizon"))
@@ -397,20 +397,20 @@ check("ov-lvgl-revert", ovmod.LV_MEM_OLD in open(lv_header, "rb").read()
 # Не оставлять частично применённый оверлей при изменённом API LVGL.
 with open(lv_header, "wb") as f:
     f.write(b"#define LV_MEM_SIZE 42\n")
-r = subprocess.run([sys.executable, OVP, "--fw", fwroot], capture_output=True, text=True)
+r = subprocess.run([sys.executable, OVP, "--fw", fwroot], capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8", errors="replace")
 check("ov-lvgl-drift-abort", r.returncode != 0 and "lv_conf.h изменён" in (r.stdout + r.stderr)
       and not os.path.exists(os.path.join(fwroot, "src", "horizon")))
 with open(lv_header, "wb") as f:
     f.write(b"#define LV_MEM_SIZE (RAM_SIZE * 1024U)\n")
 with open(variant, "wb") as f:
     f.write(b"#define HAS_GPS 1\n#define GPS_RX_PIN 18\n#define GPS_TX_PIN 19\n")
-r = subprocess.run([sys.executable, OVP, "--fw", fwroot], capture_output=True, text=True)
+r = subprocess.run([sys.executable, OVP, "--fw", fwroot], capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8", errors="replace")
 check("ov-gps-mismatch-abort", r.returncode != 0 and "GPIO17/18" in (r.stdout + r.stderr)
       and not os.path.exists(os.path.join(fwroot, "src", "horizon")))
 with open(variant, "wb") as f:
     f.write(b"#define HAS_GPS 1\n#define GPS_RX_PIN 18\n#define GPS_TX_PIN 17\n")
 os.remove(lv_header)
-r = subprocess.run([sys.executable, OVP, "--fw", fwroot], capture_output=True, text=True)
+r = subprocess.run([sys.executable, OVP, "--fw", fwroot], capture_output=True, text=True, encoding="utf-8", errors="replace", encoding="utf-8", errors="replace")
 check("ov-lvgl-missing-abort", r.returncode != 0 and "pio pkg install" in (r.stdout + r.stderr)
       and not os.path.exists(os.path.join(fwroot, "src", "horizon")))
 
