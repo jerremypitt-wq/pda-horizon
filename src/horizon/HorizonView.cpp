@@ -18,6 +18,9 @@
 #if defined(HORIZON_PACKET_LINK) || defined(ARCH_ESP32) || defined(ARDUINO_ARCH_ESP32)
 #include <esp_system.h> // причина прошлой перезагрузки, без записи во flash
 #endif
+#ifdef HORIZON_PACKET_LINK
+#include <esp_heap_caps.h> // контроль наибольшего непрерывного блока перед lv_init
+#endif
 
 // Тост при закрытом гейте radioConnected: в прошивке радиомодуль - это сам ПДА.
 #ifdef HORIZON_PACKET_LINK
@@ -123,8 +126,18 @@ void HorizonView::init(IClientBase *client)
     lastResetReason = (int)esp_reset_reason();
 #endif
     ILOG_INFO("Horizon: v%s init, reset reason=%d", HorizonStrings::kFirmwareVersion, lastResetReason);
+#ifdef HORIZON_PACKET_LINK
+    const uint32_t hzStartMs = millis();
+    // LVGL инициализируется внутри MeshtasticView::init; фиксируем не только
+    // сумму свободной PSRAM, но и самый большой непрерывный блок (4 МиБ нужны
+    // одним выделением). Замер не выделяет память и не замедляет старт заметно.
+    ILOG_INFO("Horizon: before LVGL PSRAM free=%u largest=%u (pool=4194304)",
+              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
+#endif
     MeshtasticView::init(client);
 #ifdef HORIZON_PACKET_LINK
+    const uint32_t hzDisplayReadyMs = millis();
     // В дереве прошивки нет ARCH_ESP32, поэтому TFTDriver не ставит esp_timer
     // для LVGLтика. Без тика lv_tick_get() стоит - а на нём у нас nowMs():
     // tick() вечно возвращается досрочно и UI висит на заставке.
@@ -175,9 +188,16 @@ void HorizonView::init(IClientBase *client)
             contacts.remember(id, 0, nullptr, 0, 0); // избранное переживает молчание/ребут
     mapStore.loadAll();     // точки карты /hzmap
     batStats.load();        // наблюдения батареи из отдельного файла, без форматирования ФС
+#ifdef HORIZON_PACKET_LINK
+    const uint32_t hzDataReadyMs = millis();
+#endif
     ui = new HorizonUI(this);
     ui->init();
 #ifdef HORIZON_PACKET_LINK
+    ILOG_INFO("Horizon: init ms base=%u data=%u ui=%u",
+              (unsigned)(hzDisplayReadyMs - hzStartMs),
+              (unsigned)(hzDataReadyMs - hzDisplayReadyMs),
+              (unsigned)(millis() - hzDataReadyMs));
     // PacketClient колбэков состояния не шлёт (setNotifyCallback - no-op):
     // внутренний линк жив уже по факту запуска.
     notifyConnected("packet");

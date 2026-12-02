@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Оверлей ПДА «Горизонт» поверх дерева прошивки Meshtastic.
 
-Копирование файлов + безопасный патч FSCommon.h - БЕЗ правок platformio.ini
-и БЕЗ форка прошивки. Патч обратим: сохраняется FSCommon.h.stock-horizon.
+Копирование файлов + безопасные патчи FSCommon.h и LVGL - БЕЗ правок
+platformio.ini и БЕЗ форка прошивки. Патчи обратимы (.stock-horizon).
 Сборка после наложения - стоковым env: pio run -e elecrow-adv-35-tft.
 
 Что копируется (подробности в fw/README.md):
@@ -13,7 +13,8 @@
  5. fw/tftSetup_horizon.cpp          -> <fw>/src/graphics/tftSetup.cpp (бекап .stock)
  6. FSCommon.h: не форматировать ФС при сбое монтирования (с бекапом).
  7. variant.h: оставить UART-GPS выключенным (GPS ещё не реализован), с бекапом.
- 8. Boot-заливка в установленном device-ui: зелёный -> чёрный (идемпотентно).
+ 8. Пул памяти LVGL в установленном device-ui: ограничить 4 МиБ вместо 6 МиБ.
+ 9. Boot-заливка в установленном device-ui: зелёный -> чёрный (идемпотентно).
 
 Использование (Windows, PowerShell, из клона прошивки на теге v2.8.1):
   pio pkg install -e elecrow-adv-35-tft
@@ -43,6 +44,21 @@ GPS_STOCK = b"#define HAS_GPS 1"
 GPS_SAFE_OLD = b"#define HAS_GPS 0 // Horizon: GPIO17/18 reserved for MAX17048"
 GPS_SAFE = b"#define HAS_GPS 0 // Horizon: GPS not implemented; J15 UART pins are free"
 GPS_PINS = (b"#define GPS_RX_PIN 18", b"#define GPS_TX_PIN 17")
+# В стоковом env CrowPanel RAM_SIZE=6144 KiB, но лог 1.15.4 показывает
+# доступную кучу PSRAM лишь 5.5 MiB. LVGL 9.3 не проверяет NULL при создании
+# TLSF: 6 MiB -> StoreProhibited по адресу 0x8 ещё до загрузки UI/контактов.
+# Патчим только установленную зависимость этого env; platformio.ini не трогаем.
+LV_MEM_OLD = b"#define LV_MEM_SIZE (RAM_SIZE * 1024U)"
+LV_MEM_SAFE = b"#define LV_MEM_SIZE ((RAM_SIZE) > 4096 ? 4096U * 1024U : (RAM_SIZE) * 1024U) /* Horizon: cap PSRAM pool at 4 MiB */"
+
+
+def lv_conf_path(fw):
+    path = os.path.join(fw, ".pio", "libdeps", ENV, "meshtastic-device-ui", "include", "lv_conf.h")
+    if not os.path.isfile(path):
+        sys.exit("ОШИБКА: нет lv_conf.h для device-ui в .pio/libdeps. "
+                 f"Сначала 'pio pkg install -e {ENV}', затем повторить overlay.py; "
+                 "сборка без ограничения пула LVGL опасна.")
+    return path
 
 
 def copy_tree(src, dst, dry):
@@ -82,6 +98,17 @@ def main():
     variant_stock = variant_header + ".stock-horizon"
 
     if args.revert:
+        lv_path = os.path.join(fw, ".pio", "libdeps", ENV, "meshtastic-device-ui", "include", "lv_conf.h")
+        lv_stock = lv_path + ".stock-horizon"
+        if os.path.isfile(lv_path) and not os.path.isfile(lv_stock):
+            with open(lv_path, "rb") as f:
+                if LV_MEM_SAFE in f.read():
+                    sys.exit("ОШИБКА: lv_conf.h изменён, но нет backup .stock-horizon; проверьте вручную")
+        if os.path.isfile(lv_stock):
+            if not args.dry_run:
+                shutil.copy2(lv_stock, lv_path)
+                os.remove(lv_stock)
+            print("  revert device-ui/include/lv_conf.h (пул LVGL штатный)")
         if os.path.isfile(tft_stock):
             if not args.dry_run:
                 shutil.copy2(tft_stock, tft_dst)
@@ -103,7 +130,7 @@ def main():
             if not args.dry_run:
                 shutil.rmtree(horizon_dst)
             print("  удалён src/horizon")
-        print("Готово. Boot-патч в .pio/libdeps НЕ откатывается (безвреден для стока).")
+        print("Готово. Пул LVGL восстановлен; boot-патч в .pio/libdeps не откатывается.")
         return
 
     # Проверка пина device-ui: наши #ifdef заточены под апстрим f77bb70.
@@ -140,6 +167,25 @@ def main():
         sys.exit("ОШИБКА: схема GPS CrowPanel изменилась; проверьте GPIO17/18 перед сборкой")
     if (GPS_SAFE_OLD in variant_text or GPS_SAFE in variant_text) and not os.path.isfile(variant_stock):
         sys.exit("ОШИБКА: GPS уже отключён, но нет backup variant.h.stock-horizon; проверьте вручную")
+    # Если зависимость не установлена или отличается от закреплённой версии,
+    # остановиться ДО копирования: иначе соберётся снова аварийный пул 6 МиБ.
+    lv_header = lv_conf_path(fw)
+    lv_stock = lv_header + ".stock-horizon"
+    with open(lv_header, "rb") as f:
+        lv_text = f.read()
+    if lv_text.count(LV_MEM_OLD) == 1 and LV_MEM_SAFE not in lv_text:
+        if os.path.isfile(lv_stock):
+            with open(lv_stock, "rb") as f:
+                if LV_MEM_OLD not in f.read():
+                    sys.exit("ОШИБКА: резервная копия lv_conf.h отличается от стока")
+    elif lv_text.count(LV_MEM_SAFE) == 1 and LV_MEM_OLD not in lv_text:
+        if not os.path.isfile(lv_stock):
+            sys.exit("ОШИБКА: пул LVGL уже изменён, но нет backup lv_conf.h.stock-horizon")
+        with open(lv_stock, "rb") as f:
+            if f.read().count(LV_MEM_OLD) != 1:
+                sys.exit("ОШИБКА: резервная копия lv_conf.h отличается от стока")
+    else:
+        sys.exit("ОШИБКА: lv_conf.h изменён; не рискуем собирать без ограничения пула LVGL")
 
     total = 0
     print("1) src/horizon -> src/horizon:")
@@ -202,8 +248,20 @@ def main():
         print("  уже выключен (HAS_GPS=0)")
     total += 1
 
+    print("8) Пул LVGL: не больше 4 МиБ в PSRAM (вместо 6 МиБ):")
+    if LV_MEM_OLD in lv_text:
+        if not args.dry_run:
+            if not os.path.isfile(lv_stock):
+                shutil.copy2(lv_header, lv_stock)
+            with open(lv_header, "wb") as f:
+                f.write(lv_text.replace(LV_MEM_OLD, LV_MEM_SAFE))
+        print("  patched device-ui/include/lv_conf.h, сохранён .stock-horizon")
+    else:
+        print("  уже ограничен 4 МиБ")
+    total += 1
+
     if not args.no_bootpatch:
-        print("8) boot-заливка в установленном device-ui:")
+        print("9) boot-заливка в установленном device-ui:")
         cands = glob.glob(os.path.join(fw, ".pio", "libdeps", ENV, "*", "include", "graphics",
                                        "driver", "LGFXDriver.h"))
         if not cands:

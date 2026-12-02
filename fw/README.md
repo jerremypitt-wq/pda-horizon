@@ -10,7 +10,10 @@ PacketAPI (PacketServer + PacketClient) вместо UART-клиента.
 `src/FSCommon.h` (отключает автоформатирование при сбое ФС, оригинал сохраняет
 в `.stock-horizon`) и `variants/esp32s3/elecrow_panel/variant.h` (выключает
 штатный UART-GPS на GPIO17/18: GPS пока не реализован (MAX на общей I²C J13); исходник также сохраняет
-в `.stock-horizon`). Без форка и без правок её `platformio.ini`. Вкус сборки
+в `.stock-horizon`). В установленном device-ui ограничивает пул LVGL до 4 МиБ
+в `include/lv_conf.h` (со штатной копией `.stock-horizon`): стоковые 6 МиБ
+не помещаются в 5,5 МиБ PSRAM, показанные логом 1.15.4. Это не требует
+стирания данных ПДА. Без форка и без правок `platformio.ini`. Вкус сборки
 переключается перезаписываемым `horizon_target.h` (флаг `HORIZON_PACKET_LINK`).
 Слот радиоплагина на плате — J9+J11 (распиновка и нюансы: ключ U8/IO45,
 общий CS/BOOT, общий I2C с тачем — в `docs/HORIZON.md`, раздел single-MCU).
@@ -71,9 +74,8 @@ pio device monitor -b 115200
 
 Проверка без сборки: `overlay.py --fw . --dry-run`. Откат оверлея:
 `overlay.py --fw . --revert` (восстановит `tftSetup.cpp` из `.stock`,
-`FSCommon.h` и `variant.h` из `.stock-horizon`, удалит `src/horizon`;
-boot-патч в `.pio` не откатывается — он безвреден
-и для стокового UI).
+`FSCommon.h`, `variant.h` и `device-ui/include/lv_conf.h` из `.stock-horizon`,
+удалит `src/horizon`; boot-патч в `.pio` не откатывается).
 
 ## Карта файлов
 
@@ -86,6 +88,7 @@ boot-патч в `.pio` не откатывается — он безвреде�
 | `fw/tftSetup_horizon.cpp` | `src/graphics/tftSetup.cpp` (клей; оригинал → `.stock`) |
 | `src/FSCommon.h` апстрима | `FSBegin(false)` вместо автоформата (оригинал → `.stock-horizon`) |
 | `variants/esp32s3/elecrow_panel/variant.h` апстрима | `HAS_GPS=0`, поскольку GPS пока не реализован; J15 физически свободен от MAX17048 (оригинал → `.stock-horizon`) |
+| `.pio/libdeps/elecrow-adv-35-tft/meshtastic-device-ui/include/lv_conf.h` | ограничение LVGL до 4 МиБ в PSRAM вместо 6 МиБ; отказ при дрейфе файла (оригинал → `.stock-horizon`) |
 
 Почему это работает без правок ini: `src/horizon/` компилируется общим
 `src_filter +<*>`; quoted-инклуды (`"config.h"`, `"horizon_target.h"`,

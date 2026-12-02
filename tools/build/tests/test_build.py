@@ -55,7 +55,7 @@ with open(os.path.join(hdr, "HorizonStrings.h"), "w") as f:
     f.write('constexpr const char *kFirmwareVersion = "1.7.0";\n')
 check("version-read", build.read_version(TMP) == "1.7.0")
 check("version-missing", build.read_version(os.path.join(TMP, "nope")) is None)
-check("current-version-without-game-suffix", build.read_version(REPO) == "1.15.5")
+check("current-version-without-game-suffix", build.read_version(REPO) == "1.15.6")
 
 print("== build.py: чистая FS без игровой карты ==")
 neutral = os.path.join(TMP, "neutral-fw")
@@ -319,6 +319,10 @@ with open(os.path.join(fwroot, "src", "FSCommon.h"), "wb") as f:
     f.write(b"// default FS\n#define FSBegin() FSCom.begin(true) // format on failure\n")
 with open(os.path.join(fwroot, "platformio.ini"), "w") as f:
     f.write("lib_deps = protocol://x#" + ovmod.DEVICEUI_PIN + "\n")
+lv_header = os.path.join(fwroot, ".pio", "libdeps", ovmod.ENV, "meshtastic-device-ui", "include", "lv_conf.h")
+os.makedirs(os.path.dirname(lv_header), exist_ok=True)
+with open(lv_header, "wb") as f:
+    f.write(b"/* pinned device-ui */\n#define LV_MEM_SIZE (RAM_SIZE * 1024U)\n")
 variant = os.path.join(fwroot, "variants", "esp32s3", "elecrow_panel", "variant.h")
 os.makedirs(os.path.dirname(variant), exist_ok=True)
 with open(variant, "wb") as f:
@@ -335,6 +339,16 @@ check("ov-fs-safe", ovmod.FS_SAFE in open(fs_header, "rb").read())
 check("ov-fs-backup", ovmod.FS_OLD in open(fs_header + ".stock-horizon", "rb").read())
 check("ov-gps-off", ovmod.GPS_SAFE in open(variant, "rb").read()
       and ovmod.GPS_STOCK in open(variant + ".stock-horizon", "rb").read())
+check("ov-lvgl-cap", ovmod.LV_MEM_SAFE in open(lv_header, "rb").read()
+      and ovmod.LV_MEM_OLD not in open(lv_header, "rb").read())
+check("ov-lvgl-backup", ovmod.LV_MEM_OLD in open(lv_header + ".stock-horizon", "rb").read())
+# Препроцессор проверяет именно результат макроса для CrowPanel и для
+# меньшего RAM_SIZE: cap не должен раздувать штатный пул других env.
+for ram_kib, expected_bytes in ((6144, 4194304), (96, 98304)):
+    source = f'#include "{lv_header}"\n#if LV_MEM_SIZE != {expected_bytes}U\n#error bad LVGL pool size\n#endif\n'
+    result = subprocess.run(["g++", "-x", "c++", "-E", f"-DRAM_SIZE={ram_kib}", "-"],
+                            input=source, capture_output=True, text=True)
+    check(f"ov-lvgl-size-{ram_kib}", result.returncode == 0, result.stderr)
 check("ov-target", os.path.isfile(os.path.join(hzdst, "horizon_target.h")))
 with open(os.path.join(REPO, "src", "horizon", "HorizonStrings.h"), "rb") as f:
     real_hz = f.read()
@@ -349,6 +363,8 @@ r = subprocess.run([sys.executable, OVP, "--fw", fwroot],
 check("ov-exit2", r.returncode == 0, r.stdout + r.stderr)
 check("ov-stock-once", open(stock, encoding="utf-8").read() == "// stock tft\n")
 check("ov-fs-idempotent", ovmod.FS_SAFE in open(fs_header, "rb").read())
+check("ov-lvgl-idempotent", open(lv_header, "rb").read().count(ovmod.LV_MEM_SAFE) == 1
+      and open(lv_header + ".stock-horizon", "rb").read().count(ovmod.LV_MEM_OLD) == 1)
 check("ov-gps-backup-once", ovmod.GPS_STOCK in open(variant + ".stock-horizon", "rb").read()
       and ovmod.GPS_SAFE in open(variant, "rb").read())
 # Переход с оверлея 1.15.1: прежний комментарий о занятом J15 должен
@@ -376,10 +392,26 @@ check("ov-fs-revert", ovmod.FS_OLD in open(fs_header, "rb").read()
       and not os.path.exists(fs_header + ".stock-horizon"))
 check("ov-gps-revert", ovmod.GPS_STOCK in open(variant, "rb").read()
       and not os.path.exists(variant + ".stock-horizon"))
+check("ov-lvgl-revert", ovmod.LV_MEM_OLD in open(lv_header, "rb").read()
+      and not os.path.exists(lv_header + ".stock-horizon"))
+# Не оставлять частично применённый оверлей при изменённом API LVGL.
+with open(lv_header, "wb") as f:
+    f.write(b"#define LV_MEM_SIZE 42\n")
+r = subprocess.run([sys.executable, OVP, "--fw", fwroot], capture_output=True, text=True)
+check("ov-lvgl-drift-abort", r.returncode != 0 and "lv_conf.h изменён" in (r.stdout + r.stderr)
+      and not os.path.exists(os.path.join(fwroot, "src", "horizon")))
+with open(lv_header, "wb") as f:
+    f.write(b"#define LV_MEM_SIZE (RAM_SIZE * 1024U)\n")
 with open(variant, "wb") as f:
     f.write(b"#define HAS_GPS 1\n#define GPS_RX_PIN 18\n#define GPS_TX_PIN 19\n")
 r = subprocess.run([sys.executable, OVP, "--fw", fwroot], capture_output=True, text=True)
 check("ov-gps-mismatch-abort", r.returncode != 0 and "GPIO17/18" in (r.stdout + r.stderr)
+      and not os.path.exists(os.path.join(fwroot, "src", "horizon")))
+with open(variant, "wb") as f:
+    f.write(b"#define HAS_GPS 1\n#define GPS_RX_PIN 18\n#define GPS_TX_PIN 17\n")
+os.remove(lv_header)
+r = subprocess.run([sys.executable, OVP, "--fw", fwroot], capture_output=True, text=True)
+check("ov-lvgl-missing-abort", r.returncode != 0 and "pio pkg install" in (r.stdout + r.stderr)
       and not os.path.exists(os.path.join(fwroot, "src", "horizon")))
 
 print("== build.py: игровой пакет не включается автоматически ==")
