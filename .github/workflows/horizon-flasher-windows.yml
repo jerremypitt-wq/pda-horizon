@@ -2,7 +2,7 @@ name: HorizonFlasher Windows EXE
 
 on:
   push:
-    branches: [arena/60816aa0-pda-horizon]
+    branches: [develop, master]
     paths:
       - tools/flasher/**
       - tools/build/poi_pack.py
@@ -26,7 +26,7 @@ jobs:
       - name: Test editor and safe update
         shell: pwsh
         run: |
-          foreach ($test in @('test_map_editor.py', 'test_data_update.py', 'test_flasher.py')) {
+          foreach ($test in @('test_map_editor.py', 'test_data_update.py', 'test_flasher.py', 'test_multi_map.py', 'test_map_studio_console.py')) {
             $output = & python "tools/flasher/tests/$test" 2>&1
             $output | Out-Host
             if ($LASTEXITCODE -ne 0) {
@@ -35,15 +35,20 @@ jobs:
               exit 1
             }
           }
-      - name: Build one-file Windows application with editor
+      - name: Build HorizonFlasher
         shell: cmd
         run: tools\flasher\build_exe.bat --ci
+      - name: Build HorizonMapStudio
+        shell: cmd
+        run: tools\flasher\build_map_studio.bat --ci
       - uses: actions/upload-artifact@v4
         with:
-          name: HorizonFlasher-Windows-with-MapEditor
+          name: Horizon-Windows-Tools
           path: |
             tools/flasher/dist/HorizonFlasher.exe
             tools/flasher/dist/HorizonFlasher-CLI.exe
+            tools/flasher/dist/HorizonMapStudio.exe
             tools/flasher/README-BUYER.txt
+            tools/flasher/README-MAP-STUDIO.md
           if-no-files-found: error
           retention-days: 14
