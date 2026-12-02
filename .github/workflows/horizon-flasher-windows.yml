@@ -5,7 +5,7 @@ on:
     branches: [develop, master]
     paths:
       - tools/flasher/**
-      - tools/build/poi_pack.py
+      - tools/build/**
       - .github/workflows/horizon-flasher-windows.yml
   workflow_dispatch:
 
