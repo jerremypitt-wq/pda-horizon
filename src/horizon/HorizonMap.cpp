@@ -167,7 +167,7 @@ bool appendCsv(std::string &data, const HzPoi &p, int mode)
     }
     if (n < 0 || (size_t)n >= sizeof(line)) return false;
     if (n) data.append(line, (size_t)n);
-    data.push_back('\\n');
+    data.push_back('\n');
     return true;
 }
 
@@ -293,7 +293,7 @@ bool HzMapStore::saveDel(void)
     std::string data;
     for (const std::string &id : del_) {
         data += id;
-        data.push_back('\\n');
+    data.push_back('\n');
     }
     const bool saved = hzfs::atomicReplace(mapFs, kDelPath, data.size(),
         [&data](File &f) { return f.write((const uint8_t *)data.data(), data.size()) == data.size(); });
@@ -306,7 +306,7 @@ bool HzMapStore::saveDirectDismissed(void)
     std::string data;
     for (const std::string &id : directDismissed_) {
         data += id;
-        data.push_back('\\n');
+    data.push_back('\n');
     }
     const bool saved = hzfs::atomicReplace(mapFs, kDirectDelPath, data.size(),
         [&data](File &f) { return f.write((const uint8_t *)data.data(), data.size()) == data.size(); });
