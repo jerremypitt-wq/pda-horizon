@@ -617,12 +617,6 @@ void HorizonUI::cbMasterRow(lv_event_t *e)
         self->askConfirm(gTimeSyncConfirm, "Отправить", [self]() { self->view->broadcastTimeSync(); });
         break;
     }
-    case 7:
-        self->buildSetTimeMaster();
-        break;
-    case 8:
-        self->cbTimeMasterSave(e);
-        break;
     case 5:
         // Сюда уже вошли по PIN - повтор не спрашиваем, у каждого
         // сброса своё подтверждение.
@@ -664,83 +658,21 @@ void HorizonUI::buildSetMaster(void)
         snprintf(vbsub, sizeof(vbsub), "%d.%02d В", view->batteryMv() / 1000, (view->batteryMv() % 1000) / 10);
     else
         strcpy(vbsub, "замер не найден");
-    char timeMasterSub[48];
-    snprintf(timeMasterSub, sizeof(timeMasterSub), "ID: %u", (unsigned)cfg.timeMasterNode);
-    MRow rows[7] = {
+    MRow rows[6] = {
         {"Каналы чатов", chsub, 0},
         {"Устройство (LoRa)", "Регион, пресет, роль, радиомолчание", 1},
         {"Батарея", vbsub, 6},
         {"Мастер-пароль", "Смена PIN", 3},
         {"Синхронизация времени", "Разослать дату/время всем", 4},
-        {"Узел мастера времени", timeMasterSub, 7},
         {"Сброс", "ПДА, NodeDB, заводской", 5},
     };
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 6; i++) {
         lv_obj_t *b = rowButton(body, rows[i].t, rows[i].s, rows[i].id);
         // rowButton вешает cbRow (работает только на экране SETTINGS) -
         // переназначить на обработчик раздела.
         lv_obj_remove_event_cb(b, cbRow);
         lv_obj_add_event_cb(b, cbMasterRow, LV_EVENT_CLICKED, this);
     }
-}
-
-void HorizonUI::buildSetTimeMaster(void)
-{
-    clearScreen(Screen::SET_MASTER);
-    addStatusBar(scr);
-    char myId[48];
-    snprintf(myId, sizeof(myId), "ID этого ПДА (десятичный): %u", (unsigned)view->getMyNodeNum());
-    addNavHeader(scr, "Мастер времени", myId);
-
-    lv_obj_t *body = lv_obj_create(scr);
-    lv_obj_set_pos(body, 0, kStatusH + kHeaderH + 2);
-    lv_obj_set_size(body, lv_pct(100), H() - (kStatusH + kHeaderH + 2) - (isPortrait() ? 190 : 148) - 8);
-    lv_obj_set_style_bg_opa(body, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_border_width(body, 0, LV_PART_MAIN);
-    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_all(body, 8, LV_PART_MAIN);
-    lv_obj_set_style_pad_row(body, 6, LV_PART_MAIN);
-
-    sectionLabel(body, "Укажите Node ID устройства, которое имеет право менять игровое время. На всех ПДА должен быть одинаковый ID.");
-    timeMasterInput = lv_textarea_create(body);
-    HorizonTheme::styleField(timeMasterInput);
-    lv_textarea_set_one_line(timeMasterInput, true);
-    lv_textarea_set_max_length(timeMasterInput, 10);
-    lv_textarea_set_placeholder_text(timeMasterInput, "Node ID в десятичном формате");
-    char current[16] = "";
-    if (HorizonConfig::instance().timeMasterNode)
-        snprintf(current, sizeof(current), "%u", (unsigned)HorizonConfig::instance().timeMasterNode);
-    lv_textarea_set_text(timeMasterInput, current);
-    kbdShow(timeMasterInput);
-    kbdSetLayout(2);
-
-    lv_obj_t *save = rowButton(body, "Сохранить ID", "Пустое значение отключает удалённую синхронизацию", 8);
-    lv_obj_remove_event_cb(save, cbRow);
-    lv_obj_add_event_cb(save, cbMasterRow, LV_EVENT_CLICKED, this);
-}
-
-void HorizonUI::cbTimeMasterSave(lv_event_t *e)
-{
-    (void)e;
-    if (!timeMasterInput || !lv_obj_is_valid(timeMasterInput)) return;
-    const char *text = lv_textarea_get_text(timeMasterInput);
-    if (!text || !*text) {
-        HorizonConfig::instance().timeMasterNode = 0;
-    } else {
-        char *end = nullptr;
-        errno = 0;
-        unsigned long value = strtoul(text, &end, 10);
-        if (end == text || *end || errno == ERANGE || value == 0 || value > 0xFFFFFFFFUL) {
-            toast("Node ID должен быть десятичным числом 1..4294967295");
-            return;
-        }
-        HorizonConfig::instance().timeMasterNode = (uint32_t)value;
-    }
-    HorizonConfig::instance().save();
-    kbdHide();
-    timeMasterInput = nullptr;
-    buildSetMaster();
-    toast("ID мастера времени сохранён");
 }
 
 // ---------------- настройки: время ----------------
