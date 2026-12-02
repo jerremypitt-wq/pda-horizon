@@ -304,6 +304,7 @@ void HorizonConfig::save(void) const
     ok &= appendFmt(data, "rank=%u\n", rank);
     ok &= appendFmt(data, "group=%u\n", group);
     ok &= appendFmt(data, "meshNode=%08x\n", (unsigned)meshNode);
+    ok &= appendFmt(data, "timeMasterNode=%08x\n", (unsigned)timeMasterNode);
     ok &= appendFmt(data, "poiSeq=%u\n", poiSeq);
     ok &= appendFmt(data, "favorites=");
     for (size_t i = 0; i < favorites.size(); i++)
