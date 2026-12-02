@@ -5,8 +5,9 @@ cd /d "%~dp0"
 set "PYCMD="
 py -3.13 --version >nul 2>&1 && set "PYCMD=py -3.13"
 if not defined PYCMD ( py --version >nul 2>&1 && set "PYCMD=py" )
+if not defined PYCMD ( python --version >nul 2>&1 && set "PYCMD=python" )
 if not defined PYCMD (
-  echo Не найден Python через py-launcher ^(нужен 3.10-3.14, лучше 3.13^).
+  echo Не найден Python 3.10-3.14 через py или python ^(лучше 3.13^).
   echo Скачай "Windows installer (64-bit)" с https://www.python.org/downloads/ и повтори.
   pause & exit /b 1
 )
