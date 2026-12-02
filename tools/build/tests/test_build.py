@@ -328,6 +328,13 @@ os.makedirs(os.path.dirname(variant), exist_ok=True)
 with open(variant, "wb") as f:
     f.write(b"#define GPS_DEFAULT_NOT_PRESENT 1\n#define HAS_GPS 1\n"
             b"#define GPS_RX_PIN 18\n#define GPS_TX_PIN 17\n")
+view_controller = os.path.join(fwroot, ".pio", "libdeps", ovmod.ENV,
+                               "meshtastic-device-ui", "source", "graphics", "common",
+                               "ViewController.cpp")
+os.makedirs(os.path.dirname(view_controller), exist_ok=True)
+with open(view_controller, "wb") as f:
+    f.write(b"switch (from.which_payload_variant) {\n" +
+            ovmod.FROMRADIO_OLD + b"\n")
 OVP = os.path.join(REPO, "fw", "overlay.py")
 r = subprocess.run([sys.executable, OVP, "--fw", fwroot],
                    capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -342,6 +349,8 @@ check("ov-gps-off", ovmod.GPS_SAFE in open(variant, "rb").read()
 check("ov-lvgl-cap", ovmod.LV_MEM_SAFE in open(lv_header, "rb").read()
       and ovmod.LV_MEM_OLD not in open(lv_header, "rb").read())
 check("ov-lvgl-backup", ovmod.LV_MEM_OLD in open(lv_header + ".stock-horizon", "rb").read())
+check("ov-fromradio-skip", ovmod.FROMRADIO_SAFE in open(view_controller, "rb").read())
+check("ov-fromradio-backup", ovmod.FROMRADIO_OLD in open(view_controller + ".stock-horizon", "rb").read())
 # Препроцессор проверяет именно результат макроса для CrowPanel и для
 # меньшего RAM_SIZE: cap не должен раздувать штатный пул других env.
 for ram_kib, expected_bytes in ((6144, 4194304), (96, 98304)):
@@ -363,6 +372,8 @@ r = subprocess.run([sys.executable, OVP, "--fw", fwroot],
 check("ov-exit2", r.returncode == 0, r.stdout + r.stderr)
 check("ov-stock-once", open(stock, encoding="utf-8").read() == "// stock tft\n")
 check("ov-fs-idempotent", ovmod.FS_SAFE in open(fs_header, "rb").read())
+check("ov-fromradio-idempotent", open(view_controller, "rb").read().count(ovmod.FROMRADIO_SAFE) == 1
+      and open(view_controller + ".stock-horizon", "rb").read().count(ovmod.FROMRADIO_OLD) == 1)
 check("ov-lvgl-idempotent", open(lv_header, "rb").read().count(ovmod.LV_MEM_SAFE) == 1
       and open(lv_header + ".stock-horizon", "rb").read().count(ovmod.LV_MEM_OLD) == 1)
 check("ov-gps-backup-once", ovmod.GPS_STOCK in open(variant + ".stock-horizon", "rb").read()
@@ -394,6 +405,8 @@ check("ov-gps-revert", ovmod.GPS_STOCK in open(variant, "rb").read()
       and not os.path.exists(variant + ".stock-horizon"))
 check("ov-lvgl-revert", ovmod.LV_MEM_OLD in open(lv_header, "rb").read()
       and not os.path.exists(lv_header + ".stock-horizon"))
+check("ov-fromradio-revert", ovmod.FROMRADIO_OLD in open(view_controller, "rb").read()
+      and not os.path.exists(view_controller + ".stock-horizon"))
 # Не оставлять частично применённый оверлей при изменённом API LVGL.
 with open(lv_header, "wb") as f:
     f.write(b"#define LV_MEM_SIZE 42\n")
