@@ -37,6 +37,9 @@ public:
         if (contents && len > 0 && len < (int)sizeof(buf)) contents->append(buf, len);
         return len > 0 ? len : 0;
     }
+    size_t write(const uint8_t *buf, size_t n) { if (!contents) return 0; contents->append((const char *)buf, n); return n; }
+    size_t size() const { return contents ? contents->size() : 0; }
+    void flush() {}
     void close() {}
 };
 namespace fs {
@@ -44,6 +47,9 @@ class FS {
 public:
     std::map<std::string, std::shared_ptr<std::string>> files;
     bool mkdir(const char *) { return true; }
+    bool exists(const char *path) const { return files.find(path) != files.end(); }
+    bool remove(const char *path) { return files.erase(path) != 0; }
+    bool rename(const char *from, const char *to) { auto it = files.find(from); if (it == files.end()) return false; files[to] = it->second; files.erase(it); return true; }
     File open(const char *path, const char *mode) {
         if (mode[0] == 'w') files[path] = std::make_shared<std::string>();
         auto it = files.find(path);
