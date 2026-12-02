@@ -52,10 +52,10 @@ class HzMapStore
 
     bool loaded = false;
     void loadAll(void); // всё из /hzmap (раз при старте)
-    void saveMy(void);
-    void saveNet(void);
-    void saveDel(void);
-    void saveDirectDismissed(void); // не восстанавливать локально удалённую личную копию
+    bool saveMy(void);
+    bool saveNet(void);
+    bool saveDel(void);
+    bool saveDirectDismissed(void); // не восстанавливать локально удалённую личную копию
     bool resetToBaked(void); // явный локальный сброс: только исходные pois.csv, не трогает карту/чаты
 
     const std::vector<HzMapTab> &tabs(void) const { return tabs_; }
