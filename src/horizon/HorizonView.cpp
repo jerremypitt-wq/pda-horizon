@@ -216,6 +216,14 @@ void HorizonView::task_handler(void)
     // только новым узлам - потерянный маяк = рассинхрон навсегда. Периодика
     // чинит несогласованность позывных в пределах 15 минут.
     uint32_t nowMs = millis();
+    // Saving a completed radio POI rewrites a CSV file. Coalesce packet bursts
+    // and perform the flash operation from the regular UI/task loop instead
+    // of inside the packet receive callback.
+    if ((mapMySavePending || mapNetSavePending) && (int32_t)(nowMs - mapSaveDueMs) >= 0) {
+        if (mapMySavePending && mapStore.saveMy()) mapMySavePending = false;
+        if (mapNetSavePending && mapStore.saveNet()) mapNetSavePending = false;
+        if (mapMySavePending || mapNetSavePending) mapSaveDueMs = nowMs + 3000;
+    }
     if (nowMs - lastPeriodicBeaconMs >= kBeaconPeriodicMs) {
         lastPeriodicBeaconMs = nowMs;
         announceDossier();
@@ -1302,7 +1310,8 @@ void HorizonView::handlePoiBeacon(uint32_t from, uint32_t to, uint8_t ch, const 
         poi.dmPeer = 0;
         if (!mapStore.addMy(poi))
             return;
-        mapStore.saveMy();
+        mapMySavePending = true;
+        mapSaveDueMs = millis() + 400;
     } else {
         const HzPoi *previous = mapStore.find(id);
         if (!previous && mapStore.sharedCount() >= HzMapStore::kMaxShared) {
@@ -1311,7 +1320,8 @@ void HorizonView::handlePoiBeacon(uint32_t from, uint32_t to, uint8_t ch, const 
         }
         pointChanged = !previous || !hzPoiSameContent(*previous, poi);
         mapStore.upsertNet(poi);
-        mapStore.saveNet();
+        mapNetSavePending = true;
+        mapSaveDueMs = millis() + 400;
     }
     ILOG_INFO("Horizon: POI '%s' stored (%u part(s), direct=%d)", id, (unsigned)total, direct);
     if (canNotify && ui) {
