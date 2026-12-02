@@ -23,6 +23,8 @@ jobs:
           python-version: '3.13'
       - name: Install dependencies
         run: python -m pip install -r tools/flasher/requirements.txt
+      - name: Test firmware build and package scripts
+        run: python tools/build/tests/test_build.py
       - name: Test editor and safe update
         shell: pwsh
         run: |
