@@ -881,6 +881,12 @@ void HorizonView::broadcastTimeSync(void)
             ui->toast(HZ_NO_LINK);
         return;
     }
+    HorizonConfig &cfg = HorizonConfig::instance();
+    if (!hzIsTrustedTimeMaster(cfg.timeMasterNode, ownNode)) {
+        if (ui) ui->toast("Этот ПДА не назначен мастером времени");
+        ILOG_INFO("Horizon: time sync refused; local node is not configured master");
+        return;
+    }
     uint32_t ep = getActTime();
     if (ep < 1000000 || timeStale) {
         if (ui)
@@ -890,7 +896,6 @@ void HorizonView::broadcastTimeSync(void)
     uint8_t hop = gotLoRa ? (uint8_t)lora.hop_limit : 3;
     if (hop == 0)
         hop = 3;
-    HorizonConfig &cfg = HorizonConfig::instance();
     unsigned char payload[kTimeSyncPayloadLen];
     memcpy(payload, kTimeSyncMagic, kTimeSyncMagicLen);
     payload[4] = (unsigned char)(ep & 0xFF);
@@ -916,6 +921,11 @@ bool HorizonView::handleTimeSync(const meshtastic_MeshPacket &p)
         return false;
     if (p.from == ownNode)
         return true; // своё эхо (релей вернул) - часы уже такие
+    const HorizonConfig &cfg = HorizonConfig::instance();
+    if (!hzIsTrustedTimeMaster(cfg.timeMasterNode, p.from)) {
+        ILOG_INFO("Horizon: rejected time sync from untrusted node 0x%08x", (unsigned)p.from);
+        return true; // команда съедена, но не имеет права менять игровое время
+    }
     uint32_t ep = (uint32_t)d.payload.bytes[4] | ((uint32_t)d.payload.bytes[5] << 8) |
                   ((uint32_t)d.payload.bytes[6] << 16) | ((uint32_t)d.payload.bytes[7] << 24);
     if (ep < kTimeSyncMinEpoch || ep >= kTimeSyncMaxEpoch) {
