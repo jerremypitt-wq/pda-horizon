@@ -159,7 +159,7 @@ int main() {
     assert(!tabCheck.hasTab(9));
 
     // Power loss between moving the old map file to .bak and replacing it.
-    PortduinoFS.seed("/hzmap/my.csv.bak", "200-8|0|Recovered|100|200|Me||0|1|0||0\\n");
+    PortduinoFS.seed("/hzmap/my.csv.bak", "200-8|0|Recovered|100|200|Me||0|1|0||0\n");
     PortduinoFS.files.erase("/hzmap/my.csv");
     PortduinoFS.seed("/hzmap/my.csv.tmp", "truncated");
     HzMapStore recovered;
