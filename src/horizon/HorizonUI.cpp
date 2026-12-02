@@ -164,10 +164,13 @@ void HorizonUI::refreshStatus(void)
     // Тильда: время восстановлено из файла и ещё не уточнено по сети.
     lv_label_set_text_fmt(stTime, view->timeUncertain() ? "%s ~%s" : "%s %s", kGlyphClock, buf);
     // онлайн
-    lv_label_set_text_fmt(stOnline, "В сети: %u", (unsigned)view->onlineCount());
+    lv_label_set_text_fmt(stOnline, isPortrait() ? "Сеть:%u" : "В сети: %u",
+                          (unsigned)view->onlineCount());
     // непрочитанные (только привязанные чаты + лички)
     uint32_t u = visibleUnread();
-    if (u > 0)
+    if (u > 99)
+        lv_label_set_text_fmt(stUnread, "%s 99+", kGlyphMail);
+    else if (u > 0)
         lv_label_set_text_fmt(stUnread, "%s %u", kGlyphMail, (unsigned)u);
     else
         lv_label_set_text(stUnread, "");
@@ -211,12 +214,18 @@ lv_obj_t *HorizonUI::addNavHeader(lv_obj_t *parent, const char *title, const cha
     lv_obj_t *t = lv_label_create(hdr);
     lv_label_set_text(t, title);
     lv_obj_set_style_text_font(t, HorizonTheme::fontMedium(), LV_PART_MAIN);
+    // Позывной/название канала могут быть длиннее книжного экрана.
+    // Однострочный заголовок обрезается точками, а не выходит за край.
+    lv_obj_set_width(t, W() - 92);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_align(t, LV_ALIGN_LEFT_MID, 76, sub ? -8 : 0);
 
     if (sub) {
         chatSub = lv_label_create(hdr);
         lv_label_set_text(chatSub, sub);
         lv_obj_set_style_text_font(chatSub, HorizonTheme::fontSmall(), LV_PART_MAIN);
+        lv_obj_set_width(chatSub, W() - 92);
+        lv_label_set_long_mode(chatSub, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_color(chatSub, hzColor(HorizonTheme::current().textDim), LV_PART_MAIN);
         lv_obj_align(chatSub, LV_ALIGN_LEFT_MID, 76, 10);
     } else {
@@ -341,6 +350,7 @@ void HorizonUI::askPin(const char *prompt, std::function<void(void)> onOk, bool 
     const HorizonPalette &p = HorizonTheme::current();
 
     modal = lv_obj_create(lv_layer_top());
+    lv_obj_set_style_text_font(modal, HorizonTheme::fontNormal(), LV_PART_MAIN);
     lv_obj_set_size(modal, lv_pct(100), lv_pct(100));
     lv_obj_set_style_bg_color(modal, current == Screen::LOCK ? hzColor(p.bg) : lv_color_black(), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(modal, current == Screen::LOCK ? LV_OPA_COVER : LV_OPA_70, LV_PART_MAIN);
@@ -359,7 +369,10 @@ void HorizonUI::askPin(const char *prompt, std::function<void(void)> onOk, bool 
 
     lv_obj_t *t = lv_label_create(panel);
     lv_label_set_text(t, prompt);
-    lv_obj_set_style_text_font(t, HorizonTheme::fontMedium(), LV_PART_MAIN);
+    lv_obj_set_width(t, lv_pct(100));
+    lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_obj_set_style_text_font(t, HorizonTheme::fontNormal(), LV_PART_MAIN);
 
     pinDots = lv_label_create(panel);
     lv_label_set_text(pinDots, "----");
@@ -510,6 +523,7 @@ void HorizonUI::askConfirm(const char *text, const char *okLabel, std::function<
     confirmCancel = onCancel;
 
     modal = lv_obj_create(lv_layer_top());
+    lv_obj_set_style_text_font(modal, HorizonTheme::fontNormal(), LV_PART_MAIN);
     lv_obj_set_size(modal, lv_pct(100), lv_pct(100));
     lv_obj_set_style_bg_color(modal, lv_color_black(), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(modal, LV_OPA_70, LV_PART_MAIN);
@@ -554,6 +568,9 @@ void HorizonUI::askConfirm(const char *text, const char *okLabel, std::function<
     lv_obj_set_size(ok, 110, 40);
     lv_obj_t *ol = lv_label_create(ok);
     lv_label_set_text(ol, okLabel);
+    lv_obj_set_width(ol, lv_pct(100));
+    lv_label_set_long_mode(ol, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(ol, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_center(ol);
     lv_obj_add_event_cb(ok, cbConfirmOk, LV_EVENT_CLICKED, this);
 }
@@ -766,6 +783,9 @@ void HorizonUI::kbdSetLayout(uint8_t layout)
                        !strcmp(key, "RU") || !strcmp(key, "Aa") || !strcmp(key, "<<") ||
                        !strcmp(key, "OK");
         HorizonTheme::styleButton(b, service);
+        // 10 столбцов на ширине 320 px: не отдавать узкие клавиши
+        // стандартным внутренним отступам темы LVGL.
+        lv_obj_set_style_pad_all(b, 0, LV_PART_MAIN);
         // Клавиши не отбирают фокус у поля ввода (см. kbdShow).
         lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICK_FOCUSABLE);
         lv_obj_set_grid_cell(b, LV_GRID_ALIGN_STRETCH, col, span, LV_GRID_ALIGN_STRETCH, row, 1);
@@ -1039,6 +1059,7 @@ void HorizonUI::buildMenu(void)
         int row = i / cols;
         lv_obj_t *t = lv_btn_create(grid);
         HorizonTheme::styleTile(t);
+        lv_obj_set_style_pad_hor(t, 4, LV_PART_MAIN);
         lv_obj_set_grid_cell(t, LV_GRID_ALIGN_STRETCH, col, 1, LV_GRID_ALIGN_STRETCH, row, 1);
         // акцентная верхняя кромка
         lv_obj_set_style_border_color(t, hzColor(p.accent), LV_PART_MAIN);
@@ -1054,7 +1075,13 @@ void HorizonUI::buildMenu(void)
 
         lv_obj_t *l = lv_label_create(t);
         lv_label_set_text(l, tiles[i].label);
-        lv_obj_set_style_text_font(l, HorizonTheme::fontNormal(), LV_PART_MAIN);
+        // 4 столбца дают плитку ~113 px: 14 px моноширинный текст
+        // «Открытые чаты» шириной ~110 px не оставляет внутренних полей.
+        // На альбомном экране 12 px (~94 px), в книжном — 14 px (~110 px).
+        lv_obj_set_style_text_font(l, isPortrait() ? HorizonTheme::fontNormal() : HorizonTheme::fontSmall(), LV_PART_MAIN);
+        lv_obj_set_width(l, lv_pct(100));
+        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
         lv_obj_align(l, LV_ALIGN_CENTER, 0, isPortrait() ? 18 : 14);
 
         // бейдж непрочитанных (только у чатов)

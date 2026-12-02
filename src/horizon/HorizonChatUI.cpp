@@ -208,6 +208,8 @@ void HorizonUI::appendChatBubble(uint32_t from, const char *text, uint32_t time,
         lv_label_set_text_fmt(meta, "%s", tm);
     }
     lv_obj_set_style_text_font(meta, HorizonTheme::fontSmall(), LV_PART_MAIN);
+    lv_obj_set_width(meta, lv_pct(100));
+    lv_label_set_long_mode(meta, LV_LABEL_LONG_DOT); // длинный позывной не раздвигает пузырь
     lv_obj_set_style_text_color(meta, mg, LV_PART_MAIN);
 
     char linkId[28];
@@ -517,12 +519,15 @@ void HorizonUI::rebuildContactsList(void)
             lv_label_set_text(nm, view->displayName(r.id));
         }
         lv_obj_set_width(nm, lv_pct(100));
+        lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
 
         char sub[96];
         fmtContactStatus(view, r.id, sub, sizeof(sub));
         lv_obj_t *sb = lv_label_create(col);
         lv_label_set_text(sb, sub);
         lv_obj_set_style_text_font(sb, HorizonTheme::fontSmall(), LV_PART_MAIN);
+        lv_obj_set_width(sb, lv_pct(100));
+        lv_label_set_long_mode(sb, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_color(sb, hzColor(p.textDim), LV_PART_MAIN);
 
         // непрочитанные лички
@@ -836,6 +841,7 @@ void HorizonUI::buildOpenChats(void)
         lv_obj_t *nm = lv_label_create(row1);
         lv_label_set_text(nm, view->displayName(c->peer));
         lv_obj_set_flex_grow(nm, 1);
+        lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT); // не вытеснять время справа
 
         char tm[8];
         fmtTime(c->lastActivity, tm, sizeof(tm));

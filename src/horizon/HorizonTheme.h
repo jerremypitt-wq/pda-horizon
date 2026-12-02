@@ -11,8 +11,12 @@
 #include "lvgl.h"
 #include <stdint.h>
 
-// Шрифты device-ui с кириллицей (generated/ui_320x240)
+// Текст — DejaVu Sans Mono; эмодзи — резервные глифы device-ui 12/14.
 #include "fonts.h"
+extern const lv_font_t hz_font_mono_12;
+extern const lv_font_t hz_font_mono_14;
+extern const lv_font_t hz_font_mono_16;
+extern const lv_font_t hz_font_mono_20;
 
 struct HorizonPalette {
     uint32_t bg;          // фон экрана
@@ -57,10 +61,10 @@ class HorizonTheme
     static void styleList(lv_obj_t *obj);
     static void styleKeyboard(lv_obj_t *obj);
 
-    static const lv_font_t *fontSmall(void) { return &ui_font_montserrat_12; }
-    static const lv_font_t *fontNormal(void) { return &ui_font_montserrat_14; }
-    static const lv_font_t *fontMedium(void) { return &ui_font_montserrat_16; }
-    static const lv_font_t *fontBig(void) { return &ui_font_montserrat_20; }
+    static const lv_font_t *fontSmall(void) { return &hz_font_mono_12; }
+    static const lv_font_t *fontNormal(void) { return &hz_font_mono_14; }
+    static const lv_font_t *fontMedium(void) { return &hz_font_mono_16; }
+    static const lv_font_t *fontBig(void) { return &hz_font_mono_20; }
 };
 
 inline lv_color_t hzColor(uint32_t hex)

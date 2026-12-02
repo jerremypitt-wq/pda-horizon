@@ -1169,6 +1169,8 @@ void HorizonUI::buildMapForm(void)
     lv_obj_set_height(m->formPeerRow, 44);
     m->formPeerLabel = lv_label_create(m->formPeerRow);
     lv_obj_set_style_text_font(m->formPeerLabel, HorizonTheme::fontNormal(), LV_PART_MAIN);
+    lv_obj_set_width(m->formPeerLabel, lv_pct(92));
+    lv_label_set_long_mode(m->formPeerLabel, LV_LABEL_LONG_DOT);
     lv_obj_align(m->formPeerLabel, LV_ALIGN_LEFT_MID, 8, 0);
     lv_obj_add_event_cb(m->formPeerRow, cbMapPeerPick, LV_EVENT_CLICKED, this);
 
@@ -1646,7 +1648,10 @@ void HorizonUI::mapBuildFilterPanel(void)
         lv_obj_set_height(b, 34);
         lv_obj_t *l = lv_label_create(b);
         lv_label_set_text(l, cap);
-        lv_obj_set_style_text_font(l, HorizonTheme::fontNormal(), LV_PART_MAIN);
+        // Панель 200 px: [x] Группировка (250) шириной ~153 px в 12 px.
+        lv_obj_set_style_text_font(l, HorizonTheme::fontSmall(), LV_PART_MAIN);
+        lv_obj_set_width(l, 160);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
         lv_obj_align(l, LV_ALIGN_LEFT_MID, 6, 0);
         lv_obj_set_user_data(b, (void *)(intptr_t)i);
         lv_obj_add_event_cb(b, cbMapFilterRow, LV_EVENT_CLICKED, this);
