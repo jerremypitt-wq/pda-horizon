@@ -218,6 +218,10 @@ void HzMapStore::loadAll(void)
     del_.clear();
     directDismissed_.clear();
     mapFs.mkdir(kDir); // buildfs и так создаёт; страховка после вайпа
+    hzfs::recover(mapFs, kMyPath);
+    hzfs::recover(mapFs, kNetPath);
+    hzfs::recover(mapFs, kDelPath);
+    hzfs::recover(mapFs, kDirectDelPath);
     loadCsv(kBakedPath, baked_, 0);
     loadCsv(kMyPath, my_, 1);
     loadCsv(kNetPath, net_, 2);
