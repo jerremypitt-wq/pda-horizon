@@ -9,6 +9,7 @@
 #include "horizon/HorizonPoiPresentation.h"
 #include "horizon/HorizonSound.h"
 #include "horizon/HorizonStrings.h" // kFirmwareVersion в стартовый лог
+#include "horizon/HorizonSecurity.h"
 #include "horizon/HorizonUI.h"
 #include "util/ILog.h"
 #include <stdlib.h> // strtoul для разбора маяков
