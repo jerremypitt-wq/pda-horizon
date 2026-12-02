@@ -73,6 +73,14 @@ int main()
     LittleFS.files["/horizon.cfg"] = "theme2=5\ntheme=0\n";
     cfg.load();
     assert(cfg.theme == 5); // порядок строк не меняет приоритет нового формата
+    cfg.timeMasterNode = 0x1234ABCDu;
+    cfg.save();
+    cfg.resetToDefaults();
+    cfg.load();
+    assert(cfg.timeMasterNode == 0x1234ABCDu);
+    cfg.timeMasterNode = 0;
+    cfg.save();
+
     // Interrupted atomic replacement: recover the last complete backup,
     // discard an incomplete staging file, and continue reading settings.
     cfg.brightness = 123;
