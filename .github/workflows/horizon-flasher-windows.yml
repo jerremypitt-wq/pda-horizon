@@ -6,6 +6,7 @@ on:
     paths:
       - tools/flasher/**
       - tools/build/**
+      - fw/**
       - .github/workflows/horizon-flasher-windows.yml
   workflow_dispatch:
 
