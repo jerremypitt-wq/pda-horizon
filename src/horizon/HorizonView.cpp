@@ -9,6 +9,7 @@
 #include "horizon/HorizonPoiPresentation.h"
 #include "horizon/HorizonSound.h"
 #include "horizon/HorizonStrings.h" // kFirmwareVersion в стартовый лог
+#include "horizon/HorizonSecurity.h"
 #include "horizon/HorizonUI.h"
 #include "util/ILog.h"
 #include <stdlib.h> // strtoul для разбора маяков
@@ -216,6 +217,14 @@ void HorizonView::task_handler(void)
     // только новым узлам - потерянный маяк = рассинхрон навсегда. Периодика
     // чинит несогласованность позывных в пределах 15 минут.
     uint32_t nowMs = millis();
+    // Saving a completed radio POI rewrites a CSV file. Coalesce packet bursts
+    // and perform the flash operation from the regular UI/task loop instead
+    // of inside the packet receive callback.
+    if ((mapMySavePending || mapNetSavePending) && (int32_t)(nowMs - mapSaveDueMs) >= 0) {
+        if (mapMySavePending && mapStore.saveMy()) mapMySavePending = false;
+        if (mapNetSavePending && mapStore.saveNet()) mapNetSavePending = false;
+        if (mapMySavePending || mapNetSavePending) mapSaveDueMs = nowMs + 3000;
+    }
     if (nowMs - lastPeriodicBeaconMs >= kBeaconPeriodicMs) {
         lastPeriodicBeaconMs = nowMs;
         announceDossier();
@@ -873,6 +882,12 @@ void HorizonView::broadcastTimeSync(void)
             ui->toast(HZ_NO_LINK);
         return;
     }
+    HorizonConfig &cfg = HorizonConfig::instance();
+    if (!hzIsTrustedTimeMaster(cfg.timeMasterNode, ownNode)) {
+        if (ui) ui->toast("Этот ПДА не назначен мастером времени");
+        ILOG_INFO("Horizon: time sync refused; local node is not configured master");
+        return;
+    }
     uint32_t ep = getActTime();
     if (ep < 1000000 || timeStale) {
         if (ui)
@@ -882,7 +897,6 @@ void HorizonView::broadcastTimeSync(void)
     uint8_t hop = gotLoRa ? (uint8_t)lora.hop_limit : 3;
     if (hop == 0)
         hop = 3;
-    HorizonConfig &cfg = HorizonConfig::instance();
     unsigned char payload[kTimeSyncPayloadLen];
     memcpy(payload, kTimeSyncMagic, kTimeSyncMagicLen);
     payload[4] = (unsigned char)(ep & 0xFF);
@@ -908,6 +922,11 @@ bool HorizonView::handleTimeSync(const meshtastic_MeshPacket &p)
         return false;
     if (p.from == ownNode)
         return true; // своё эхо (релей вернул) - часы уже такие
+    const HorizonConfig &cfg = HorizonConfig::instance();
+    if (!hzIsTrustedTimeMaster(cfg.timeMasterNode, p.from)) {
+        ILOG_INFO("Horizon: rejected time sync from untrusted node 0x%08x", (unsigned)p.from);
+        return true; // команда съедена, но не имеет права менять игровое время
+    }
     uint32_t ep = (uint32_t)d.payload.bytes[4] | ((uint32_t)d.payload.bytes[5] << 8) |
                   ((uint32_t)d.payload.bytes[6] << 16) | ((uint32_t)d.payload.bytes[7] << 24);
     if (ep < kTimeSyncMinEpoch || ep >= kTimeSyncMaxEpoch) {
@@ -1302,7 +1321,8 @@ void HorizonView::handlePoiBeacon(uint32_t from, uint32_t to, uint8_t ch, const 
         poi.dmPeer = 0;
         if (!mapStore.addMy(poi))
             return;
-        mapStore.saveMy();
+        mapMySavePending = true;
+        mapSaveDueMs = millis() + 400;
     } else {
         const HzPoi *previous = mapStore.find(id);
         if (!previous && mapStore.sharedCount() >= HzMapStore::kMaxShared) {
@@ -1311,7 +1331,8 @@ void HorizonView::handlePoiBeacon(uint32_t from, uint32_t to, uint8_t ch, const 
         }
         pointChanged = !previous || !hzPoiSameContent(*previous, poi);
         mapStore.upsertNet(poi);
-        mapStore.saveNet();
+        mapNetSavePending = true;
+        mapSaveDueMs = millis() + 400;
     }
     ILOG_INFO("Horizon: POI '%s' stored (%u part(s), direct=%d)", id, (unsigned)total, direct);
     if (canNotify && ui) {

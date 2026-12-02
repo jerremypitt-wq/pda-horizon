@@ -73,5 +73,28 @@ int main()
     LittleFS.files["/horizon.cfg"] = "theme2=5\ntheme=0\n";
     cfg.load();
     assert(cfg.theme == 5); // порядок строк не меняет приоритет нового формата
+    cfg.timeMasterNode = 0x1234ABCDu;
+    cfg.save();
+    cfg.resetToDefaults();
+    cfg.load();
+    assert(cfg.timeMasterNode == 0x1234ABCDu);
+    cfg.timeMasterNode = 0;
+    cfg.save();
+
+    // Interrupted atomic replacement: recover the last complete backup,
+    // discard an incomplete staging file, and continue reading settings.
+    cfg.brightness = 123;
+    cfg.save();
+    const std::string stable = LittleFS.files["/horizon.cfg"];
+    LittleFS.files["/horizon.cfg.bak"] = stable;
+    LittleFS.files.erase("/horizon.cfg");
+    LittleFS.files["/horizon.cfg.tmp"] = "partial";
+    cfg.brightness = 20;
+    cfg.load();
+    assert(cfg.brightness == 123);
+    assert(LittleFS.files.count("/horizon.cfg") == 1);
+    assert(LittleFS.files.count("/horizon.cfg.tmp") == 0);
+    assert(LittleFS.files.count("/horizon.cfg.bak") == 0);
+
     std::puts("Security config persistence and theme migration: PASS");
 }

@@ -3,6 +3,7 @@
 #ifdef HORIZON_UI
 
 #include "horizon/HorizonMap.h"
+#include "horizon/HorizonAtomicFile.h"
 #include "util/ILog.h"
 #include <stdio.h>
 #include <string.h>
@@ -149,25 +150,41 @@ bool loadCsv(const char *path, std::vector<HzPoi> &out, int mode)
     return true;
 }
 
-void saveCsv(const char *path, const std::vector<HzPoi> &v, int mode)
+bool appendCsv(std::string &data, const HzPoi &p, int mode)
 {
-    File f = mapFs.open(path, "w");
-    if (!f) {
-        ILOG_ERROR("Horizon: cannot write %s", path);
-        return;
+    char line[1200];
+    int n = snprintf(line, sizeof(line), "%s|%u|%s|%u|%u|%s|%s",
+                     p.id, p.type, p.name.c_str(), p.x, p.y, p.sender.c_str(), p.comment.c_str());
+    if (n <= 0 || (size_t)n >= sizeof(line)) return false;
+    data.append(line, (size_t)n);
+    if (mode == 1) {
+        n = snprintf(line, sizeof(line), "|%u|%u|%u|%s|%u",
+                    p.shared ? 1 : 0, p.ch, (unsigned)p.dmPeer, p.sourceId, p.tab);
+    } else if (mode == 2) {
+        n = snprintf(line, sizeof(line), "|%u|%u", p.ch, p.tab);
+    } else {
+        n = 0;
     }
-    for (const HzPoi &p : v) {
-        // Поля уже без '|' и переводов строк (санитизация на входе) - пишем как есть.
-        f.printf("%s|%u|%s|%u|%u|%s|%s", p.id, p.type, p.name.c_str(), p.x, p.y, p.sender.c_str(),
-                 p.comment.c_str());
-        if (mode == 1)
-            f.printf("|%u|%u|%u|%s|%u", p.shared ? 1 : 0, p.ch, (unsigned)p.dmPeer, p.sourceId, p.tab);
-        else if (mode == 2)
-            f.printf("|%u|%u", p.ch, p.tab);
-        f.printf("\n");
-    }
-    f.close();
+    if (n < 0 || (size_t)n >= sizeof(line)) return false;
+    if (n) data.append(line, (size_t)n);
+    data.push_back('\n');
+    return true;
 }
+
+bool saveCsv(const char *path, const std::vector<HzPoi> &v, int mode)
+{
+    std::string data;
+    for (const HzPoi &p : v)
+        if (!appendCsv(data, p, mode)) {
+            ILOG_ERROR("Horizon: map row too long for %s", path);
+            return false;
+        }
+    const bool saved = hzfs::atomicReplace(mapFs, path, data.size(),
+        [&data](File &f) { return f.write((const uint8_t *)data.data(), data.size()) == data.size(); });
+    if (!saved) ILOG_ERROR("Horizon: atomic map save failed: %s", path);
+    return saved;
+}
+
 } // namespace
 
 void HzMapStore::loadAll(void)
@@ -201,6 +218,10 @@ void HzMapStore::loadAll(void)
     del_.clear();
     directDismissed_.clear();
     mapFs.mkdir(kDir); // buildfs и так создаёт; страховка после вайпа
+    hzfs::recover(mapFs, kMyPath);
+    hzfs::recover(mapFs, kNetPath);
+    hzfs::recover(mapFs, kDelPath);
+    hzfs::recover(mapFs, kDirectDelPath);
     loadCsv(kBakedPath, baked_, 0);
     loadCsv(kMyPath, my_, 1);
     loadCsv(kNetPath, net_, 2);
@@ -251,48 +272,50 @@ bool HzMapStore::resetToBaked(void)
     // удалённых: следующий запуск читает ровно то же состояние, что сейчас.
     const char *const paths[] = {kMyPath, kNetPath, kDelPath, kDirectDelPath};
     for (const char *path : paths) {
-        File f = mapFs.open(path, "w");
-        if (!f) {
-            ILOG_ERROR("Horizon: map reset failed: %s", path);
-            loadAll(); // часть файлов могла очиститься: синхронизировать память с диском
+        if (!hzfs::atomicReplace(mapFs, path, 0, [](File &) { return true; })) {
+            ILOG_ERROR("Horizon: atomic map reset failed: %s", path);
+            loadAll();
             return false;
         }
-        f.close();
     }
     loadAll(); // сбросить пулы/могилы и перечитать неизменённый pois.csv
     return true;
 }
 
-void HzMapStore::saveMy(void)
+bool HzMapStore::saveMy(void)
 {
-    saveCsv(kMyPath, my_, 1);
+    return saveCsv(kMyPath, my_, 1);
 }
 
-void HzMapStore::saveNet(void)
+bool HzMapStore::saveNet(void)
 {
-    saveCsv(kNetPath, net_, 2);
+    return saveCsv(kNetPath, net_, 2);
 }
 
-void HzMapStore::saveDel(void)
+bool HzMapStore::saveDel(void)
 {
-    File f = mapFs.open(kDelPath, "w");
-    if (!f) {
-        ILOG_ERROR("Horizon: cannot write %s", kDelPath);
-        return;
+    std::string data;
+    for (const std::string &id : del_) {
+        data += id;
+    data.push_back('\n');
     }
-    for (const std::string &id : del_)
-        f.printf("%s\n", id.c_str());
-    f.close();
+    const bool saved = hzfs::atomicReplace(mapFs, kDelPath, data.size(),
+        [&data](File &f) { return f.write((const uint8_t *)data.data(), data.size()) == data.size(); });
+    if (!saved) ILOG_ERROR("Horizon: atomic tombstone save failed");
+    return saved;
 }
 
-void HzMapStore::saveDirectDismissed(void)
+bool HzMapStore::saveDirectDismissed(void)
 {
-    File f = mapFs.open(kDirectDelPath, "w");
-    if (!f)
-        return;
-    for (const std::string &id : directDismissed_)
-        f.printf("%s\n", id.c_str());
-    f.close();
+    std::string data;
+    for (const std::string &id : directDismissed_) {
+        data += id;
+    data.push_back('\n');
+    }
+    const bool saved = hzfs::atomicReplace(mapFs, kDirectDelPath, data.size(),
+        [&data](File &f) { return f.write((const uint8_t *)data.data(), data.size()) == data.size(); });
+    if (!saved) ILOG_ERROR("Horizon: atomic direct-dismiss save failed");
+    return saved;
 }
 
 const HzPoi *HzMapStore::findBySource(const char *sourceId) const

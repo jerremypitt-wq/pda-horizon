@@ -5,8 +5,10 @@
 #include "horizon/HorizonConfig.h"
 #include "horizon/HorizonStrings.h"
 #include "horizon/HorizonSecurity.h"
+#include "horizon/HorizonAtomicFile.h"
 #include "util/ILog.h"
 #include <errno.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h> // strtol, strtoul
 #include <string.h>
@@ -29,6 +31,18 @@ constexpr const char *kTimePath = "/horizon.time";
 constexpr uint8_t kOldToNewTheme[6] = {0, 0, 2, 3, 1, 6};
 constexpr uint8_t kNewToOldTheme[7] = {0, 4, 2, 3, 0, 0, 5};
 static_assert(sizeof(kNewToOldTheme) == HorizonStrings::kThemeCount, "Theme migration table mismatch");
+
+bool appendFmt(std::string &out, const char *fmt, ...)
+{
+    char line[256];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    if (n < 0 || (size_t)n >= sizeof(line)) return false;
+    out.append(line, (size_t)n);
+    return true;
+}
 
 void copyField(char *dst, size_t cap, const char *src)
 {
@@ -100,6 +114,7 @@ void HorizonConfig::resetToDefaults(void)
     rank = 0;
     group = 0;
     meshNode = 0;
+    timeMasterNode = 0;
     poiSeq = 0;
     favorites.clear();
 }
@@ -133,6 +148,7 @@ void HorizonConfig::toggleFavorite(uint32_t node)
 void HorizonConfig::load(void)
 {
     resetToDefaults();
+    hzfs::recover(cfgFs, kPath);
     File f = cfgFs.open(kPath, "r");
     if (!f) {
         ILOG_INFO("Horizon: no config file, using defaults");
@@ -227,6 +243,13 @@ void HorizonConfig::load(void)
             unsigned long v = strtoul(val, &end, 16);
             meshNode = (end && end != val) ? (uint32_t)v : 0;
         }
+        else if (!strcmp(key, "timeMasterNode")) {
+            char *end = nullptr;
+            errno = 0;
+            unsigned long v = strtoul(val, &end, 16);
+            if (end != val && !*end && errno == 0 && v <= 0xFFFFFFFFUL)
+                timeMasterNode = (uint32_t)v;
+        }
         else if (!strcmp(key, "poiSeq"))
             poiSeq = (uint16_t)parseInt(val, 0, 0, 65535);
         else if (!strcmp(key, "favorites")) {
@@ -256,40 +279,44 @@ void HorizonConfig::load(void)
 
 void HorizonConfig::save(void) const
 {
-    File f = cfgFs.open(kPath, "w");
-    if (!f) {
-        ILOG_ERROR("Horizon: cannot write config file");
+    std::string data;
+    bool ok = true;
+    ok &= appendFmt(data, "generalCh=%u\n", generalCh);
+    ok &= appendFmt(data, "groupCh=%u\n", groupCh);
+    ok &= appendFmt(data, "announceCh=%u\n", announceCh);
+    ok &= appendFmt(data, "masterPin=%s\n", masterPin);
+    ok &= appendFmt(data, "userPin=%s\n", userPin);
+    ok &= appendFmt(data, "lockEnabled=%u\n", lockEnabled ? 1 : 0);
+    ok &= appendFmt(data, "lockTimeoutSec=%u\n", lockTimeoutSec);
+    ok &= appendFmt(data, "brightness=%u\n", brightness);
+    ok &= appendFmt(data, "timeoutSec=%u\n", timeoutSec);
+    ok &= appendFmt(data, "orientation=%u\n", orientation);
+    const uint8_t validTheme = theme < HorizonStrings::kThemeCount ? theme : 0;
+    ok &= appendFmt(data, "theme=%u\n", kNewToOldTheme[validTheme]);
+    ok &= appendFmt(data, "theme2=%u\n", validTheme);
+    ok &= appendFmt(data, "silent=%u\n", silent ? 1 : 0);
+    ok &= appendFmt(data, "soundSet=%u\n", soundSet);
+    ok &= appendFmt(data, "soundVolume=%u\n", soundVolume);
+    ok &= appendFmt(data, "vbatScale=%u\n", vbatScale);
+    ok &= appendFmt(data, "dmsClearedAt=%u\n", (unsigned)dmsClearedAt);
+    ok &= appendFmt(data, "charName=%s\n", charName);
+    ok &= appendFmt(data, "callsign=%s\n", callsign);
+    ok &= appendFmt(data, "rank=%u\n", rank);
+    ok &= appendFmt(data, "group=%u\n", group);
+    ok &= appendFmt(data, "meshNode=%08x\n", (unsigned)meshNode);
+    ok &= appendFmt(data, "timeMasterNode=%08x\n", (unsigned)timeMasterNode);
+    ok &= appendFmt(data, "poiSeq=%u\n", poiSeq);
+    ok &= appendFmt(data, "favorites=");
+    for (size_t i = 0; i < favorites.size(); i++)
+        ok &= appendFmt(data, i ? ",%08x" : "%08x", (unsigned)favorites[i]);
+    ok &= appendFmt(data, "\n");
+
+    const bool saved = ok && hzfs::atomicReplace(cfgFs, kPath, data.size(),
+        [&data](File &f) { return f.write((const uint8_t *)data.data(), data.size()) == data.size(); });
+    if (!saved) {
+        ILOG_ERROR("Horizon: atomic config save failed");
         return;
     }
-    f.printf("generalCh=%u\n", generalCh);
-    f.printf("groupCh=%u\n", groupCh);
-    f.printf("announceCh=%u\n", announceCh);
-    f.printf("masterPin=%s\n", masterPin);
-    f.printf("userPin=%s\n", userPin);
-    f.printf("lockEnabled=%u\n", lockEnabled ? 1 : 0);
-    f.printf("lockTimeoutSec=%u\n", lockTimeoutSec);
-    f.printf("brightness=%u\n", brightness);
-    f.printf("timeoutSec=%u\n", timeoutSec);
-    f.printf("orientation=%u\n", orientation);
-    const uint8_t validTheme = theme < HorizonStrings::kThemeCount ? theme : 0;
-    f.printf("theme=%u\n", kNewToOldTheme[validTheme]); // совместимость со старой прошивкой
-    f.printf("theme2=%u\n", validTheme);
-    f.printf("silent=%u\n", silent ? 1 : 0);
-    f.printf("soundSet=%u\n", soundSet);
-    f.printf("soundVolume=%u\n", soundVolume);
-    f.printf("vbatScale=%u\n", vbatScale);
-    f.printf("dmsClearedAt=%u\n", (unsigned)dmsClearedAt);
-    f.printf("charName=%s\n", charName);
-    f.printf("callsign=%s\n", callsign);
-    f.printf("rank=%u\n", rank);
-    f.printf("group=%u\n", group);
-    f.printf("meshNode=%08x\n", (unsigned)meshNode);
-    f.printf("poiSeq=%u\n", poiSeq);
-    f.printf("favorites=");
-    for (size_t i = 0; i < favorites.size(); i++)
-        f.printf(i ? ",%08x" : "%08x", (unsigned)favorites[i]);
-    f.printf("\n");
-    f.close();
     ILOG_INFO("Horizon: config saved");
 }
 
@@ -297,6 +324,7 @@ void HorizonConfig::loadTime(void)
 {
     savedEpoch = 0;
     savedMs = 0;
+    hzfs::recover(cfgFs, kTimePath);
     File f = cfgFs.open(kTimePath, "r");
     if (!f)
         return;
@@ -315,13 +343,12 @@ void HorizonConfig::saveTime(uint32_t epoch, uint32_t ms) const
 {
     if (epoch < 1000000)
         return; // мусор не персистим
-    File f = cfgFs.open(kTimePath, "w");
-    if (!f) {
-        ILOG_ERROR("Horizon: cannot write time file");
-        return;
-    }
-    f.printf("%lu %lu\n", (unsigned long)epoch, (unsigned long)ms);
-    f.close();
+    char line[48];
+    int n = snprintf(line, sizeof(line), "%lu %lu\n", (unsigned long)epoch, (unsigned long)ms);
+    if (n <= 0 || (size_t)n >= sizeof(line) ||
+        !hzfs::atomicReplace(cfgFs, kTimePath, (size_t)n,
+            [&line, n](File &f) { return f.write((const uint8_t *)line, (size_t)n) == (size_t)n; }))
+        ILOG_ERROR("Horizon: atomic time save failed");
 }
 
 bool HorizonConfig::checkPin(const char *pin) const

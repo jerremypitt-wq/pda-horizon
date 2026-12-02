@@ -315,6 +315,9 @@ class HorizonView : public MeshtasticView
     void handleDossierBeacon(uint32_t from, const char *msg, bool canReply);
     // --- Карта: точки (см. docs/MAP.md) ---
     HzMapStore mapStore;
+    bool mapMySavePending = false; // deferred FS writes after LoRa packet assembly
+    bool mapNetSavePending = false;
+    uint32_t mapSaveDueMs = 0;
     // Сборка многочастевых точек из эфира (шапка - из первой пришедшей части).
     struct HzPoiRx {
         char id[28] = "";

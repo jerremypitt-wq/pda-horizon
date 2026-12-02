@@ -4,6 +4,7 @@
 
 #include "horizon/HorizonStore.h"
 #include "horizon/HorizonStrings.h"
+#include "horizon/HorizonAtomicFile.h"
 #include "util/ILog.h" // счётчик загрузки сообщений в лог
 #include <algorithm>
 #include <string.h>
@@ -44,7 +45,7 @@ uint32_t getU32(const uint8_t *b)
 
 // Запись лога: 'M' + len u16 (байт дальше) + from u32 + to u32 + ch u8 +
 // time u32 + status u8 + текст. Текст обрезан до 230 байт отправителем.
-void writeRecord(File &f, const HorizonMessage &m)
+bool writeRecord(File &f, const HorizonMessage &m)
 {
     size_t tn = m.text.size();
     if (tn > 230)
@@ -58,9 +59,8 @@ void writeRecord(File &f, const HorizonMessage &m)
     putU32(hdr + 12, m.time);
     // pending в файл не пишем: после перезагрузки его не резолвнуть.
     hdr[16] = (m.sendStatus == kHzSendPending) ? kHzSendOk : m.sendStatus;
-    f.write(hdr, sizeof(hdr));
-    if (tn > 0)
-        f.write((const uint8_t *)m.text.data(), tn);
+    if (f.write(hdr, sizeof(hdr)) != sizeof(hdr)) return false;
+    return tn == 0 || f.write((const uint8_t *)m.text.data(), tn) == tn;
 }
 } // namespace
 
@@ -288,15 +288,33 @@ const HorizonMessage *HorizonStore::findTextByReq(uint32_t reqId) const
 
 void HorizonStore::saveMessage(const HorizonMessage &m)
 {
+    // While compaction/recovery is pending, keep subsequent records in the
+    // bounded RAM model. The rewrite will persist the complete current model;
+    // never append behind a possibly torn tail.
+    if (rewritePending) return;
     File f = msgFs.open(kMsgPath, "a");
-    if (!f)
+    if (!f) {
+        rewritePending = true; // next safe poll recreates the journal from RAM
+        ILOG_ERROR("Horizon: cannot append message journal; rewrite queued");
         return;
-    writeRecord(f, m);
+    }
+    const bool ok = writeRecord(f, m);
+    const size_t size = f.size();
+    f.flush();
     f.close();
+    if (!ok) {
+        // A short record leaves a damaged tail. Rebuild from bounded RAM
+        // history at the next safe poll, not in this packet callback.
+        rewritePending = true;
+        ILOG_ERROR("Horizon: short message journal write; rewrite queued");
+    } else if (size > kMsgCompactSize) {
+        rewritePending = true;
+    }
 }
 
 void HorizonStore::loadMessages(void)
 {
+    hzfs::recover(msgFs, kMsgPath);
     File f = msgFs.open(kMsgPath, "r");
     if (!f)
         return;
@@ -337,18 +355,34 @@ void HorizonStore::loadMessages(void)
 
 void HorizonStore::rewriteMessages(void)
 {
-    File f = msgFs.open(kMsgPath, "w");
-    if (!f)
+    size_t expected = 0;
+    auto count = [&expected](const HorizonMessage &m) {
+        size_t text = m.text.size() > 230 ? 230 : m.text.size();
+        expected += 17 + text;
+    };
+    for (uint8_t i = 0; i < kMaxChannels; i++)
+        for (const auto &m : chanConvos[i].messages) count(m);
+    for (const auto &c : dms)
+        for (const auto &m : c.messages) count(m);
+
+    const bool saved = hzfs::atomicReplace(msgFs, kMsgPath, expected,
+        [this](File &f) {
+            auto write = [&f](const HorizonMessage &m) { return writeRecord(f, m); };
+            for (uint8_t i = 0; i < kMaxChannels; i++)
+                for (const auto &m : chanConvos[i].messages)
+                    if (!write(m)) return false;
+            for (const auto &c : dms)
+                for (const auto &m : c.messages)
+                    if (!write(m)) return false;
+            return true;
+        });
+    if (!saved) {
+        rewritePending = true;
+        ILOG_ERROR("Horizon: atomic message journal rewrite failed");
         return;
-    for (uint8_t i = 0; i < kMaxChannels; i++) {
-        for (auto &m : chanConvos[i].messages)
-            writeRecord(f, m);
     }
-    for (auto &c : dms) {
-        for (auto &m : c.messages)
-            writeRecord(f, m);
-    }
-    f.close();
+    rewritePending = false;
+    ILOG_INFO("Horizon: message journal compacted (%u bytes)", (unsigned)expected);
 }
 
 std::vector<const HorizonConvo *> HorizonStore::dmList(void) const
@@ -390,9 +424,7 @@ void HorizonStore::upsertDossier(uint32_t node, const char *callsign, uint8_t ra
 
 void HorizonStore::saveDossier(void)
 {
-    File f = msgFs.open(kDosPath, "w");
-    if (!f)
-        return;
+    std::string data;
     char line[88];
     for (auto &kv : dossierDir) {
         const HorizonDossierInfo &d = kv.second;
@@ -408,14 +440,16 @@ void HorizonStore::saveDossier(void)
         }
         int n = snprintf(line, sizeof(line), "%08x %u %u %u %s\n", (unsigned)kv.first, d.rank, d.group,
                          (unsigned)d.updated, cs);
-        if (n > 0)
-            f.write((const uint8_t *)line, (size_t)n);
+        if (n > 0 && (size_t)n < sizeof(line)) data.append(line, (size_t)n);
     }
-    f.close();
+    if (!hzfs::atomicReplace(msgFs, kDosPath, data.size(),
+            [&data](File &f) { return f.write((const uint8_t *)data.data(), data.size()) == data.size(); }))
+        ILOG_ERROR("Horizon: atomic dossier save failed");
 }
 
 void HorizonStore::loadDossier(void)
 {
+    hzfs::recover(msgFs, kDosPath);
     File f = msgFs.open(kDosPath, "r");
     if (!f)
         return;

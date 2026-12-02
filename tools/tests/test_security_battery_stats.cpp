@@ -10,6 +10,9 @@ fs::FS LittleFS;
 
 int main()
 {
+    assert(hzIsTrustedTimeMaster(0x1234ABCDu, 0x1234ABCDu));
+    assert(!hzIsTrustedTimeMaster(0, 0x1234ABCDu));
+    assert(!hzIsTrustedTimeMaster(0x1234ABCDu, 0x87654321u));
     assert(hzValidFourDigitPin("0000") && hzValidFourDigitPin("9421"));
     assert(!hzValidFourDigitPin("") && !hzValidFourDigitPin("123") &&
            !hzValidFourDigitPin("12345") && !hzValidFourDigitPin("12a4") &&
