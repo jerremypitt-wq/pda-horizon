@@ -335,7 +335,7 @@ void HorizonConfig::saveTime(uint32_t epoch, uint32_t ms) const
     if (epoch < 1000000)
         return; // мусор не персистим
     char line[48];
-    int n = snprintf(line, sizeof(line), "%lu %lu\\n", (unsigned long)epoch, (unsigned long)ms);
+    int n = snprintf(line, sizeof(line), "%lu %lu\n", (unsigned long)epoch, (unsigned long)ms);
     if (n <= 0 || (size_t)n >= sizeof(line) ||
         !hzfs::atomicReplace(cfgFs, kTimePath, (size_t)n,
             [&line, n](File &f) { return f.write((const uint8_t *)line, (size_t)n) == (size_t)n; }))
