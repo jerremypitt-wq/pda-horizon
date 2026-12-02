@@ -154,12 +154,6 @@ void setup()
 #elif defined(__linux__)
     pthread_setname_np(pthread_self(), "setup");
 #endif
-#ifdef KB_POWERON
-    digitalWrite(KB_POWERON, HIGH);
-    pinMode(KB_POWERON, OUTPUT);
-    delay(200); // wait until keyboard mcu startup finished
-#endif
-
 #ifdef PWR_ON_PIN
     pinMode(PWR_ON_PIN, OUTPUT);
     digitalWrite(PWR_ON_PIN, HIGH);
