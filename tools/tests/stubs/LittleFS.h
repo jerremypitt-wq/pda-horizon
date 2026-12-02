@@ -35,6 +35,8 @@ struct File {
         *data += buf;
         return (size_t)n;
     }
+    size_t write(const uint8_t *buf, size_t n) { if (!data) return 0; data->append((const char *)buf, n); return n; }
+    size_t size() const { return data ? data->size() : 0; }
     void flush() {}
     void close() {}
 };
@@ -51,6 +53,8 @@ struct FS {
         auto it = files.find(name);
         return it == files.end() ? File{} : File{&it->second, 0};
     }
+    bool exists(const char *name) const { return files.find(name) != files.end(); }
+    bool remove(const char *name) { return files.erase(name) != 0; }
     bool rename(const char *from, const char *to)
     {
         auto it = files.find(from);
