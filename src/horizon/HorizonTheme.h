@@ -39,11 +39,13 @@ class HorizonTheme
 {
   public:
     enum Id : uint8_t {
-        STALKER_DARK = 0, // тёмная (по умолчанию)
-        LIGHT = 1,        // светлая
-        DUTY = 2,         // Долг (красно-чёрная)
-        FREEDOM = 3,      // Свобода (жёлто-зелёная)
-        LONERS = 4,       // Одиночки
+        STALKER = 0,  // по умолчанию
+        LONERS = 1,
+        DUTY = 2,
+        FREEDOM = 3,
+        BANDITS = 4,
+        MONOLITH = 5,
+        TERMINAL = 6,
     };
 
     static const HorizonPalette &palette(uint8_t id);

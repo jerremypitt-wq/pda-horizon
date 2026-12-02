@@ -264,17 +264,18 @@ struct lv_image_dsc_t { image_header header; unsigned data_size; const uint8_t *
         self.assertIn('case Screen::SET_BATTERY:\n        self->showMaster();', CORE)
         self.assertIn('"MAX17048 не найден. Проверьте J13."', setup)
         self.assertIn('addNavHeader(scr, "Батарея", "MAX17048 · J13")', setup)
-        self.assertIn('"Киберпанк"', (ROOT / "src/horizon/HorizonStrings.cpp").read_text(encoding="utf-8"))
-        self.assertIn('kThemeCount = 6', strings)
-        cyber = theme.split('// CYBERPUNK', 1)[1].split('},', 1)[0]
+        names = (ROOT / "src/horizon/HorizonStrings.cpp").read_text(encoding="utf-8")
+        self.assertIn('"Сталкер", "Одиночки", "Долг", "Свобода", "Бандиты", "Монолит", "Терминал"', names)
+        self.assertIn('kThemeCount = 7', strings)
+        terminal = theme.split('// TERMINAL', 1)[1].split('},', 1)[0]
         for field in ('bg', 'panel', 'panel2', 'headerBg', 'tileEnd'):
-            self.assertIn(f'.{field} = 0x000000', cyber)
+            self.assertIn(f'.{field} = 0x000000', terminal)
         for field in ('accent', 'text', 'ok'):
-            self.assertIn(f'.{field} = 0x09B80F', cyber)
-        self.assertIn('.accentText = 0x000000', cyber)
+            self.assertIn(f'.{field} = 0x09B80F', terminal)
+        self.assertIn('.accentText = 0x000000', terminal)
         version = re.search(r'kFirmwareVersion = "(\d+\.\d+\.\d+)"', strings)
         self.assertIsNotNone(version)
-        self.assertEqual(version.group(1), "1.15.7")
+        self.assertEqual(version.group(1), "1.15.8")
         self.assertIn(f'Версия исходников Horizon: `{version.group(1)}`',
                       (ROOT / 'docs/HORIZON.md').read_text(encoding='utf-8'))
         self.assertIn('"ПДА «Горизонт» v.%s", kFirmwareVersion', CORE)
@@ -307,7 +308,7 @@ struct lv_image_dsc_t { image_header header; unsigned data_size; const uint8_t *
         self.assertIn('cbMapChatLink', chat)
         self.assertIn('lv_label_set_text_fmt(body, "Точка: %s"', chat)
         self.assertNotIn('LV_TEXT_DECOR_UNDERLINE', chat)
-        self.assertIn('lv_obj_set_style_text_color(body, hzColor(outgoing ? p.text : p.accent)', chat)
+        self.assertIn('failed ? lv_color_black() : hzColor(outgoing ? p.text : p.accent)', chat)
         self.assertIn('self->mapOpenPoint(copy);', chat)
         self.assertIn('onMapPoint(poi.id, poi.name.c_str());', VIEW)
         self.assertIn('self->mapOpenPoint(mapId);', CORE)

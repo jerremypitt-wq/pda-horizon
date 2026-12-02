@@ -312,7 +312,7 @@ void HorizonUI::refreshDetector(void)
 
         lv_obj_t *badge = lv_obj_create(row);
         lv_obj_set_size(badge, 52, 38);
-        lv_obj_set_style_bg_color(badge, hzColor(online ? p.ok : p.border), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(badge, hzColor(online ? p.ok : p.panel2), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_radius(badge, 4, LV_PART_MAIN);
         lv_obj_set_style_border_width(badge, 0, LV_PART_MAIN);
@@ -320,7 +320,7 @@ void HorizonUI::refreshDetector(void)
         lv_obj_t *bt = lv_label_create(badge);
         lv_label_set_text(bt, view->nodeShortName(r.id));
         lv_obj_set_style_text_font(bt, HorizonTheme::fontSmall(), LV_PART_MAIN);
-        lv_obj_set_style_text_color(bt, lv_color_black(), LV_PART_MAIN);
+        lv_obj_set_style_text_color(bt, online ? lv_color_black() : hzColor(p.text), LV_PART_MAIN);
         lv_obj_center(bt);
 
         // Ширина колонки - точная (бейдж 52 + зазор 8 + пады 32),
@@ -408,7 +408,7 @@ void HorizonUI::buildToolPick(void)
 
         lv_obj_t *badge = lv_obj_create(b);
         lv_obj_set_size(badge, 52, 38);
-        lv_obj_set_style_bg_color(badge, hzColor(online ? p.ok : p.border), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(badge, hzColor(online ? p.ok : p.panel2), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_radius(badge, 4, LV_PART_MAIN);
         lv_obj_set_style_border_width(badge, 0, LV_PART_MAIN);
@@ -416,7 +416,7 @@ void HorizonUI::buildToolPick(void)
         lv_obj_t *bt = lv_label_create(badge);
         lv_label_set_text(bt, view->nodeShortName(r.id));
         lv_obj_set_style_text_font(bt, HorizonTheme::fontSmall(), LV_PART_MAIN);
-        lv_obj_set_style_text_color(bt, lv_color_black(), LV_PART_MAIN);
+        lv_obj_set_style_text_color(bt, online ? lv_color_black() : hzColor(p.text), LV_PART_MAIN);
         lv_obj_center(bt);
 
         lv_obj_t *col = lv_obj_create(b);

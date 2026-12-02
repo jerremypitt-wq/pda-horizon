@@ -44,5 +44,34 @@ int main()
     LittleFS.files["/horizon.cfg"] = "brightness=12oops\n";
     cfg.load();
     assert(cfg.brightness == 180); // значение с хвостом отвергнуто
-    std::puts("Security config persistence: PASS");
+
+    // Конфиги 1.15.7 без theme2: переносим выбранную тему, удалённую светлую — в Сталкер.
+    const uint8_t oldToNew[] = {0, 0, 2, 3, 1, 6};
+    for (unsigned oldId = 0; oldId < 6; ++oldId) {
+        LittleFS.files["/horizon.cfg"] = "theme=" + std::to_string(oldId) + "\nuserPin=9021\n";
+        cfg.load();
+        assert(cfg.theme == oldToNew[oldId] && cfg.checkUnlockPin("9021"));
+        cfg.save();
+        cfg.load();
+        assert(cfg.theme == oldToNew[oldId] && cfg.checkUnlockPin("9021"));
+    }
+
+    // Новые темы переживают запись/чтение; theme остаётся совместимым с откатом.
+    const uint8_t newToOld[] = {0, 4, 2, 3, 0, 0, 5};
+    for (unsigned newId = 0; newId < 7; ++newId) {
+        cfg.theme = newId;
+        cfg.save();
+        const auto &file = LittleFS.files["/horizon.cfg"];
+        assert(file.find("theme=" + std::to_string(newToOld[newId]) + "\n") != std::string::npos);
+        assert(file.find("theme2=" + std::to_string(newId) + "\n") != std::string::npos);
+        cfg.load();
+        assert(cfg.theme == newId);
+    }
+    LittleFS.files["/horizon.cfg"] = "theme=4\ntheme2=999\n";
+    cfg.load();
+    assert(cfg.theme == 1); // повреждённый новый индекс: использовать старый
+    LittleFS.files["/horizon.cfg"] = "theme2=5\ntheme=0\n";
+    cfg.load();
+    assert(cfg.theme == 5); // порядок строк не меняет приоритет нового формата
+    std::puts("Security config persistence and theme migration: PASS");
 }

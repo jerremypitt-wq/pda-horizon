@@ -23,6 +23,13 @@ namespace {
 constexpr const char *kPath = "/horizon.cfg";
 constexpr const char *kTimePath = "/horizon.time";
 
+// Формат до 1.15.8: Сталкер, светлая, Долг, Свобода, Одиночки, Киберпанк.
+// theme2 хранит новый индекс; theme остаётся старым индексом для отката
+// прошивки без стирания настроек. Старые прошивки игнорируют theme2.
+constexpr uint8_t kOldToNewTheme[6] = {0, 0, 2, 3, 1, 6};
+constexpr uint8_t kNewToOldTheme[7] = {0, 4, 2, 3, 0, 0, 5};
+static_assert(sizeof(kNewToOldTheme) == HorizonStrings::kThemeCount, "Theme migration table mismatch");
+
 void copyField(char *dst, size_t cap, const char *src)
 {
     if (!src || !*src)
@@ -132,6 +139,8 @@ void HorizonConfig::load(void)
         return;
     }
     char line[160]; // строка FAV с 16 узлами - самая длинная
+    uint8_t legacyTheme = 0;
+    int theme2 = -1; // отсутствует/повреждено: применить миграцию старого theme
     while (f.available()) {
         size_t n = f.readBytesUntil('\n', line, sizeof(line) - 1);
         if (n == sizeof(line) - 1) {
@@ -185,7 +194,15 @@ void HorizonConfig::load(void)
         else if (!strcmp(key, "orientation"))
             orientation = (uint8_t)parseInt(val, 0, 0, 1);
         else if (!strcmp(key, "theme"))
-            theme = (uint8_t)parseInt(val, 0, 0, (int)HorizonStrings::kThemeCount - 1);
+            legacyTheme = (uint8_t)parseInt(val, 0, 0, 5);
+        else if (!strcmp(key, "theme2")) {
+            char *end = nullptr;
+            errno = 0;
+            long value = strtol(val, &end, 10);
+            if (end != val && (*end == '\0' || (*end == '\r' && end[1] == '\0')) &&
+                errno == 0 && value >= 0 && value < HorizonStrings::kThemeCount)
+                theme2 = (int)value;
+        }
         else if (!strcmp(key, "silent"))
             silent = parseInt(val, 0, 0, 1) != 0;
         else if (!strcmp(key, "soundSet"))
@@ -232,6 +249,7 @@ void HorizonConfig::load(void)
         }
     }
     f.close();
+    theme = theme2 >= 0 ? (uint8_t)theme2 : kOldToNewTheme[legacyTheme];
     ILOG_INFO("Horizon: config loaded (ch %u/%u/%u, theme %u, orient %u)", generalCh, groupCh, announceCh, theme,
               orientation);
 }
@@ -253,7 +271,9 @@ void HorizonConfig::save(void) const
     f.printf("brightness=%u\n", brightness);
     f.printf("timeoutSec=%u\n", timeoutSec);
     f.printf("orientation=%u\n", orientation);
-    f.printf("theme=%u\n", theme);
+    const uint8_t validTheme = theme < HorizonStrings::kThemeCount ? theme : 0;
+    f.printf("theme=%u\n", kNewToOldTheme[validTheme]); // совместимость со старой прошивкой
+    f.printf("theme2=%u\n", validTheme);
     f.printf("silent=%u\n", silent ? 1 : 0);
     f.printf("soundSet=%u\n", soundSet);
     f.printf("soundVolume=%u\n", soundVolume);

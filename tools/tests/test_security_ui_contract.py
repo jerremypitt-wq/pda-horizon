@@ -33,9 +33,13 @@ assert "hzShouldLock(cfg.lockEnabled, cfg.lockTimeoutSec, inact, pressed)" in ui
 assert "lastTouchMs = now" in ui
 assert "if (current == Screen::LOCK)" in map_ui and "if (current == Screen::LOCK)" in ui
 assert '"userPin=%s' in config and '"lockTimeoutSec=%u' in config
-assert "outgoing && !cyber ? p.accentText : p.text" in chat
-assert ".outgoing = 0x031704" in theme and ".danger = 0xFF2020" in theme
-assert "styleDangerButton" in theme and "lv_color_black(), LV_PART_MAIN" in theme
+assert "lv_color_t fg = failed ? lv_color_black() : hzColor(p.text);" in chat
+assert "outgoing && !cyber" not in chat
+assert "styleDangerButton" in theme and "theme == TERMINAL" in theme
+assert "lv_obj_set_style_text_color(obj, lv_color_black(), pressed);" in theme
+for ui in (chat, (ROOT / "src/horizon/HorizonToolsUI.cpp").read_text()):
+    assert "online ? p.ok : p.panel2" in ui
+    assert "online ? lv_color_black() : hzColor(p.text)" in ui
 strings = (ROOT / "src/horizon/HorizonStrings.h").read_text()
 version = re.search(r'kFirmwareVersion = "(\d+\.\d+\.\d+)"', strings)
 assert version and f'Версия исходников Horizon: `{version.group(1)}`' in (
