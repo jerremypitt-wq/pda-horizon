@@ -8,5 +8,6 @@ if not defined PYCMD ( py --version >nul 2>&1 && set "PYCMD=py" )
 if not defined PYCMD set "PYCMD=python"
 %PYCMD% -m pip install --upgrade -r requirements.txt || exit /b 1
 %PYCMD% -m PyInstaller --onefile --windowed --name HorizonMapStudio --collect-data esptool --collect-all littlefs --collect-all PIL --paths ..\build --clean map_studio.py || exit /b 1
+if not exist "dist\HorizonMapStudio.exe" (echo HorizonMapStudio.exe NOT FOUND & if /i not "%~1"=="--ci" pause & exit /b 1)
 dir dist\HorizonMapStudio.exe
 if /i not "%~1"=="--ci" pause
