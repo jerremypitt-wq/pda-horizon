@@ -707,8 +707,9 @@ void HorizonUI::buildSetTimeMaster(void)
     lv_textarea_set_one_line(timeMasterInput, true);
     lv_textarea_set_max_length(timeMasterInput, 10);
     lv_textarea_set_placeholder_text(timeMasterInput, "Node ID в десятичном формате");
-    char current[16];
-    snprintf(current, sizeof(current), "%u", (unsigned)view->getMyNodeNum());
+    char current[16] = "";
+    if (HorizonConfig::instance().timeMasterNode)
+        snprintf(current, sizeof(current), "%u", (unsigned)HorizonConfig::instance().timeMasterNode);
     lv_textarea_set_text(timeMasterInput, current);
     kbdShow(timeMasterInput);
     kbdSetLayout(2);
