@@ -313,7 +313,14 @@ def main():
     fromradio_stock = fromradio_path + ".stock-horizon"
     with open(fromradio_path, "rb") as f:
         fromradio_text = f.read()
-    if FROMRADIO_OLD in fromradio_text and FROMRADIO_SAFE not in fromradio_text:
+    if FROMRADIO_SAFE in fromradio_text:
+        if not os.path.isfile(fromradio_stock):
+            sys.exit("ОШИБКА: ViewController.cpp уже пропатчен, но нет backup .stock-horizon")
+        with open(fromradio_stock, "rb") as f:
+            if FROMRADIO_OLD not in f.read():
+                sys.exit("ОШИБКА: резервная копия ViewController.cpp отличается от стока")
+        print("  уже пропатчен (идемпотентно)")
+    elif FROMRADIO_OLD in fromradio_text:
         if os.path.isfile(fromradio_stock):
             with open(fromradio_stock, "rb") as f:
                 if FROMRADIO_OLD not in f.read():
@@ -324,13 +331,6 @@ def main():
             with open(fromradio_path, "wb") as f:
                 f.write(fromradio_text.replace(FROMRADIO_OLD, FROMRADIO_SAFE))
         print("  пропуск region_presets без ERROR; сохранён .stock-horizon")
-    elif FROMRADIO_SAFE in fromradio_text and FROMRADIO_OLD not in fromradio_text:
-        if not os.path.isfile(fromradio_stock):
-            sys.exit("ОШИБКА: ViewController.cpp уже пропатчен, но нет backup .stock-horizon")
-        with open(fromradio_stock, "rb") as f:
-            if FROMRADIO_OLD not in f.read():
-                sys.exit("ОШИБКА: резервная копия ViewController.cpp отличается от стока")
-        print("  уже пропатчен (идемпотентно)")
     else:
         sys.exit("ОШИБКА: структура switch FromRadio изменилась; не патчу ViewController.cpp")
 
