@@ -152,10 +152,10 @@ with open(os.path.join(root2, "firmware-hz", ".pio", "build", build.ENV,
 
 print("== build.py --help ==")
 r = subprocess.run([sys.executable, os.path.join(BUILD_DIR, "build.py"), "--help"],
-                   capture_output=True, text=True)
+                   capture_output=True, text=True, encoding="utf-8")
 check("build-help", r.returncode == 0 and "шаг 1 из 2" in r.stdout, r.stdout + r.stderr)
 r = subprocess.run([sys.executable, os.path.join(BUILD_DIR, "package.py"), "--help"],
-                   capture_output=True, text=True)
+                   capture_output=True, text=True, encoding="utf-8")
 check("package-help", r.returncode == 0 and "шаг 2 из 2" in r.stdout, r.stdout + r.stderr)
 
 print("== package.py: сквозная упаковка на синтетике ==")
