@@ -44,6 +44,16 @@ GPS_STOCK = b"#define HAS_GPS 1"
 GPS_SAFE_OLD = b"#define HAS_GPS 0 // Horizon: GPIO17/18 reserved for MAX17048"
 GPS_SAFE = b"#define HAS_GPS 0 // Horizon: GPS not implemented; J15 UART pins are free"
 GPS_PINS = (b"#define GPS_RX_PIN 18", b"#define GPS_TX_PIN 17")
+# Meshtastic v2.8.1 добавляет FromRadio.region_presets (protobuf tag 19).
+# device-ui f77bb70 не обрабатывает его в switch и пишет ERROR на штатный
+# ответ конфигурации. Горизонту региональные пресеты из этого пакета не нужны:
+# корректно пропускаем сообщение, не меняя протокол и остальные варианты.
+FROMRADIO_OLD = b"            case meshtastic_FromRadio_rebooted_tag: {"
+FROMRADIO_SAFE = b'''            case meshtastic_FromRadio_region_presets_tag: {
+                ILOG_DEBUG("skipping meshtastic_FromRadio_region_presets_tag");
+                break;
+            }
+            case meshtastic_FromRadio_rebooted_tag: {'''
 # В стоковом env CrowPanel RAM_SIZE=6144 KiB, но лог 1.15.4 показывает
 # доступную кучу PSRAM лишь 5.5 MiB. LVGL 9.3 не проверяет NULL при создании
 # TLSF: 6 MiB -> StoreProhibited по адресу 0x8 ещё до загрузки UI/контактов.
@@ -104,6 +114,21 @@ def main():
             with open(lv_path, "rb") as f:
                 if LV_MEM_SAFE in f.read():
                     sys.exit("ОШИБКА: lv_conf.h изменён, но нет backup .stock-horizon; проверьте вручную")
+        fromradio_paths = glob.glob(os.path.join(fw, ".pio", "libdeps", ENV, "*",
+                                                  "source", "graphics", "common", "ViewController.cpp"))
+        for path in fromradio_paths:
+            stock = path + ".stock-horizon"
+            if os.path.isfile(path) and not os.path.isfile(stock):
+                with open(path, "rb") as f:
+                    if FROMRADIO_SAFE in f.read():
+                        sys.exit("ОШИБКА: ViewController.cpp изменён, но нет backup .stock-horizon; проверьте вручную")
+            if os.path.isfile(stock):
+                if not os.path.isfile(path):
+                    sys.exit("ОШИБКА: нет ViewController.cpp для восстановления FromRadio")
+                if not args.dry_run:
+                    shutil.copy2(stock, path)
+                    os.remove(stock)
+                print("  revert ViewController.cpp (FromRadio.region_presets)")
         if os.path.isfile(lv_stock):
             if not args.dry_run:
                 shutil.copy2(lv_stock, lv_path)
@@ -277,6 +302,37 @@ def main():
                 print(f"  patched {path}")
             else:
                 print(f"  уже чёрный: {path}")
+
+    print("10) FromRadio.region_presets (Meshtastic protobuf tag 19):")
+    fromradio_paths = glob.glob(os.path.join(fw, ".pio", "libdeps", ENV, "*",
+                                              "source", "graphics", "common", "ViewController.cpp"))
+    if len(fromradio_paths) != 1:
+        sys.exit("ОШИБКА: ожидался ровно один ViewController.cpp device-ui "
+                 f"в .pio/libdeps/{ENV}, найдено: {len(fromradio_paths)}")
+    fromradio_path = fromradio_paths[0]
+    fromradio_stock = fromradio_path + ".stock-horizon"
+    with open(fromradio_path, "rb") as f:
+        fromradio_text = f.read()
+    if FROMRADIO_OLD in fromradio_text and FROMRADIO_SAFE not in fromradio_text:
+        if os.path.isfile(fromradio_stock):
+            with open(fromradio_stock, "rb") as f:
+                if FROMRADIO_OLD not in f.read():
+                    sys.exit("ОШИБКА: резервная копия ViewController.cpp отличается от стока")
+        if not args.dry_run and not os.path.isfile(fromradio_stock):
+            shutil.copy2(fromradio_path, fromradio_stock)
+        if not args.dry_run:
+            with open(fromradio_path, "wb") as f:
+                f.write(fromradio_text.replace(FROMRADIO_OLD, FROMRADIO_SAFE))
+        print("  пропуск region_presets без ERROR; сохранён .stock-horizon")
+    elif FROMRADIO_SAFE in fromradio_text and FROMRADIO_OLD not in fromradio_text:
+        if not os.path.isfile(fromradio_stock):
+            sys.exit("ОШИБКА: ViewController.cpp уже пропатчен, но нет backup .stock-horizon")
+        with open(fromradio_stock, "rb") as f:
+            if FROMRADIO_OLD not in f.read():
+                sys.exit("ОШИБКА: резервная копия ViewController.cpp отличается от стока")
+        print("  уже пропатчен (идемпотентно)")
+    else:
+        sys.exit("ОШИБКА: структура switch FromRadio изменилась; не патчу ViewController.cpp")
 
     print(f"Готово: {total} файлов. Дальше: pio run -e {ENV}")
 
