@@ -18,7 +18,7 @@ pio run -e elecrow-adv-35-horizon           # сборка запасного в
 pio run -e elecrow-adv-35-horizon -t upload # прошивка через J2/OTG
 ```
 
-Версия исходников Horizon: `1.15.9` (`kFirmwareVersion` в `src/horizon/HorizonStrings.h`).
+Версия исходников Horizon: `1.15.10` (`kFirmwareVersion` в `src/horizon/HorizonStrings.h`).
 Полный [журнал версий прошивки](FIRMWARE_CHANGELOG.md) содержит даты фиксации
 в Git, краткие изменения и правило добавления следующих версий.
 Начиная с 1.14.0 суффикса игры `.ZI` нет: код прошивки одинаков для всех игр.
