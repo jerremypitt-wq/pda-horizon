@@ -341,7 +341,6 @@ void HorizonUI::askPin(const char *prompt, std::function<void(void)> onOk, bool 
     const HorizonPalette &p = HorizonTheme::current();
 
     modal = lv_obj_create(lv_layer_top());
-    lv_obj_set_style_text_font(modal, HorizonTheme::fontNormal(), LV_PART_MAIN);
     lv_obj_set_size(modal, lv_pct(100), lv_pct(100));
     lv_obj_set_style_bg_color(modal, current == Screen::LOCK ? hzColor(p.bg) : lv_color_black(), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(modal, current == Screen::LOCK ? LV_OPA_COVER : LV_OPA_70, LV_PART_MAIN);
@@ -511,7 +510,6 @@ void HorizonUI::askConfirm(const char *text, const char *okLabel, std::function<
     confirmCancel = onCancel;
 
     modal = lv_obj_create(lv_layer_top());
-    lv_obj_set_style_text_font(modal, HorizonTheme::fontNormal(), LV_PART_MAIN);
     lv_obj_set_size(modal, lv_pct(100), lv_pct(100));
     lv_obj_set_style_bg_color(modal, lv_color_black(), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(modal, LV_OPA_70, LV_PART_MAIN);

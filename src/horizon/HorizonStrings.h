@@ -1,8 +1,7 @@
 #pragma once
 #include "horizon_target.h" // целевые флаги сборки (вкус: standalone/прошивка)
 // ПДА «Горизонт» - строки интерфейса, группировки, ранги, темы.
-// Всё в UTF-8. Основной текст — моноширинный hz_font_mono_*; старые
-// ui_font_montserrat_* используются только как запасные для значков-эмодзи.
+// Всё в UTF-8. Шрифты ui_font_montserrat_* содержат кириллицу и базовые эмодзи.
 
 #ifdef HORIZON_UI
 
@@ -17,7 +16,7 @@ constexpr const char *kAppSub = "MESH-СВЯЗЬ // STALKER NET";
 // Версия прошивки ПДА: MAJOR.MINOR.PATCH. Бампить КАЖДЫМ функциональным
 // изменением (MINOR - фича/партия, PATCH - хотфикс), чтобы по экрану «О ПДА»,
 // сплэшу и логу было видно, что зашито в устройство. Всё до ввода правила = 1.0.0.
-constexpr const char *kFirmwareVersion = "1.15.4";
+constexpr const char *kFirmwareVersion = "1.15.5";
 
 // Ранги персонажа
 constexpr uint8_t kRankCount = 4;
@@ -75,10 +74,11 @@ constexpr uint8_t kSimpleKeyCount = 12;
 extern const char *const kSimpleKeys[kSimpleKeyCount];
 
 // Глифы для плиток и значков.
-// Значки-эмодзи отсутствуют в моноширинном текстовом шрифте. Для них
-// шрифт 12/14 автоматически использует запасные глифы device-ui; 16/20
-// сначала переходят к моноширинному 14, затем к запасным значкам.
-// Misc Symbols/Dingbats (★ ⭐ ☢ ☰ ⚠ ⚙ ✉) нет и в запасном шрифте.
+// ВАЖНО: шрифты ui_font_montserrat_16/20 содержат только латиницу, Latin-1,
+// греческий и кириллицу - БЕЗ символов и эмодзи. Шрифты 12/14 дополнительно
+// содержат эмодзи U+1F300..U+1F6C6, но НЕ содержат Misc Symbols/Georgian/Dingbats
+// (★ ⭐ ☢ ☰ ⚠ ⚙ ✉ отсутствуют ВО ВСЕХ размерах - проверено по cmap шрифтов).
+// Поэтому: значки - только эмодзи из U+1F300..U+1F6C6 и только шрифтами 12/14.
 constexpr const char *kGlyphGeneral = "📢"; // общий чат (мегафон)
 constexpr const char *kGlyphGroup = "🌟";    // чат группировки (звезда; ⭐ U+2B50 нет в шрифтах)
 constexpr const char *kGlyphAnnounce = "📣"; // объявления (рупор)

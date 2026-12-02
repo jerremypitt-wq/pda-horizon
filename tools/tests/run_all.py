@@ -28,7 +28,6 @@ def main():
         out = run(folder, [sys.executable, "-m", "unittest", "discover", "-s", folder, "-q"])
         print("  " + next((line for line in out.splitlines() if line.startswith("Ran ")), ""))
     for name in ("test_group_contacts_ui_contract.py", "test_contacts_ui_contract.py",
-                 "test_monospace_fonts.py",
                  "test_security_ui_contract.py",
                  "test_firmware_changelog.py"):
         run(name, [sys.executable, str(HOST / name)])
