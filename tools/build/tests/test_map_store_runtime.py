@@ -157,6 +157,15 @@ int main() {
     tabCheck.loadAll();
     assert(tabCheck.tabs().size() == 1 && tabCheck.tabs().front().name == "Real map");
     assert(!tabCheck.hasTab(9));
+
+    // Power loss between moving the old map file to .bak and replacing it.
+    PortduinoFS.seed("/hzmap/my.csv.bak", "200-8|0|Recovered|100|200|Me||0|1|0||0\\n");
+    PortduinoFS.files.erase("/hzmap/my.csv");
+    PortduinoFS.seed("/hzmap/my.csv.tmp", "truncated");
+    HzMapStore recovered;
+    recovered.loadAll();
+    assert(recovered.find("200-8") && !strcmp(recovered.find("200-8")->name.c_str(), "Recovered"));
+    assert(!PortduinoFS.files.count("/hzmap/my.csv.bak") && !PortduinoFS.files.count("/hzmap/my.csv.tmp"));
     // Same guard for deleted point IDs: don't tombstone a point from a suffix.
     std::string dels = std::string(47, 'X') + "B106\n";
     PortduinoFS.seed("/hzmap/del.csv", dels.c_str());
