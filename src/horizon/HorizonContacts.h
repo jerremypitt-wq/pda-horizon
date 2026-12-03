@@ -17,7 +17,7 @@ struct HzContact {
 class HzContacts {
   public:
     static constexpr uint32_t kMinEpoch = 1704067200u; // 01.01.2024
-    static constexpr uint32_t kOnlineSec = 30u * 60u; // > интервала маяка 15 мин
+    static constexpr uint32_t kOnlineSec = 15u * 60u; // статус гаснет после 15 минут без принятых пакетов
     static constexpr uint32_t kKeepSec = 48u * 60u * 60u;
     static constexpr size_t kMaxContacts = 250;
 
