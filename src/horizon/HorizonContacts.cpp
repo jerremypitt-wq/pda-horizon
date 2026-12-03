@@ -89,6 +89,10 @@ bool HzContacts::age(uint32_t id, uint32_t nowMs, uint32_t trustedNow, uint32_t 
 
 bool HzContacts::online(uint32_t id, uint32_t nowMs, uint32_t trustedNow) const
 {
+    // Presence is session-local: persisted timestamps describe history only.
+    // After reboot every contact starts offline until a packet is received.
+    const HzContact *c = find(id);
+    if (!c || !c->heardThisBoot) return false;
     uint32_t seconds;
     return age(id, nowMs, trustedNow, seconds) && seconds <= kOnlineSec;
 }
