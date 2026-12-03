@@ -26,6 +26,7 @@ int main()
     HzContacts restarted;
     restarted.load();
     assert(restarted.records().size() == 3);
+    assert(!restarted.online(3, 0, t)); // сохранённая свежая дата не означает онлайн после перезагрузки
     assert(!restarted.online(3, 0, 0)); // до уточнения часов никого не объявлять онлайн
     uint32_t age = 0;
     assert(!restarted.age(3, 0, 0, age));
