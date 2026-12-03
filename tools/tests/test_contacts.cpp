@@ -19,8 +19,8 @@ int main()
     assert(c.heard(2, 0, "Второй", 1000, t));
     assert(c.heard(3, 0, nullptr, 1000, t)); // без NodeInfo тоже контакт
     assert(c.records().size() == 3 && c.online(3, 1000, t));
-    assert(c.online(2, 1800000, t + 1799));
-    assert(!c.online(2, 1802000, t + 1801)); // 30 минут, но контакт остаётся
+    assert(c.online(2, 899000, t + 899));
+    assert(!c.online(2, 901000, t + 901)); // 15 минут без пакетов: офлайн, контакт остаётся
     assert(c.find(2) && c.save());
     assert(!c.changed());
     HzContacts restarted;
