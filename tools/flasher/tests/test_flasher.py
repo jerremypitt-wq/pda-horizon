@@ -216,6 +216,25 @@ out = run_worker(port_choice=gui.AUTO_PORT, baud_choice="", erase_all=False, ski
 logs = "".join(r[0] for k, *r in out if k == "log")
 check("worker-auto", "автоматически" in logs and "COM3" in logs, logs[:200])
 
+print("== USB-aware reset modes ==")
+_saved_ports = flasher.list_serial_ports
+flasher.list_serial_ports = lambda: (
+    [P("COM13", 0x303A, "USB JTAG/serial debug unit")], None
+)
+native_argv = flasher.global_argv(MANY, "COM13", 115200)
+check("reset-native-usb-before", native_argv[native_argv.index("--before") + 1] == "usb-reset")
+check("reset-native-usb-after", native_argv[native_argv.index("--after") + 1] == "watchdog-reset")
+erase_argv = flasher.global_argv(MANY, "COM13", 115200, after="no-reset")
+check("reset-native-erase-stays-in-loader",
+      erase_argv[erase_argv.index("--after") + 1] == "no-reset")
+flasher.list_serial_ports = lambda: (
+    [P("COM8", 0x1A86, "USB-SERIAL CH340")], None
+)
+uart_argv = flasher.global_argv(MANY, "COM8", 115200)
+check("reset-uart-before", uart_argv[uart_argv.index("--before") + 1] == "default-reset")
+check("reset-uart-after", uart_argv[uart_argv.index("--after") + 1] == "hard-reset")
+flasher.list_serial_ports = _saved_ports
+
 print("== ZipPackage ==")
 
 
