@@ -233,13 +233,32 @@ def run_esptool(argv):
     return 0, None
 
 
-def global_argv(m, port, baud):
+def reset_modes_for_port(port):
+    """Choose reset sequence for the actual USB interface.
+
+    ESP32-S3 native USB-Serial/JTAG (VID 303A) needs usb-reset to enter
+    ROM download mode. After flashing, watchdog-reset re-samples the boot
+    strapping pins and exits download mode. USB-UART bridges keep the
+    conventional DTR/RTS reset sequence.
+    """
+    ports, err = list_serial_ports()
+    if not err:
+        for p in ports:
+            if (p.device or "").casefold() == (port or "").casefold():
+                if p.vid == VID_ESP_JTAG:
+                    return "usb-reset", "watchdog-reset"
+                break
+    return "default-reset", "hard-reset"
+
+
+def global_argv(m, port, baud, after=None):
+    before, default_after = reset_modes_for_port(port)
     return [
         "--chip", str(m.get("chip", "esp32s3")),
         "--port", port,
         "--baud", str(baud),
-        "--before", "default-reset",
-        "--after", "hard-reset",
+        "--before", before,
+        "--after", after or default_after,
     ]
 
 
@@ -336,7 +355,7 @@ def main(argv=None):
 
     if args.erase_all:
         print("Стираю весь чип...")
-        code, err = run_esptool(global_argv(m, port, baud) + ["erase-flash"])
+        code, err = run_esptool(global_argv(m, port, baud, after="no-reset") + ["erase-flash"])
         if err or code != 0:
             print(f"ОШИБКА: стирание не удалось: {err or f'esptool код {code}'}")
             pause_if_needed(args)
