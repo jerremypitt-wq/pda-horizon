@@ -365,8 +365,10 @@ int HzBatteryStats::remainingMinutes(int pct,bool rateKnown,float ratePerHour) c
 {
     if (pct<0||pct>100) return -1;
     if (pct<=10) return 0;
-    float rate=observedDischargePercentPerHour();
-    if (!(rate>=0.5f&&rate<=40.0f)&&rateKnown&&ratePerHour<=-kPhaseRate)
+    float rate=0.0f;
+    if (sessionActive && sessionSeconds>=300 && sessionStartPct>pct)
+        rate=(float)(sessionStartPct-pct)*3600.0f/(float)sessionSeconds;
+    else if (rateKnown && ratePerHour<=-kPhaseRate)
         rate=-ratePerHour;
     if (!(rate>=0.5f&&rate<=40.0f)) return -1;
     const float minutes=((float)(pct-10)/rate)*60.0f;
