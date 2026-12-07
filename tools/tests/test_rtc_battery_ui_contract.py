@@ -79,7 +79,8 @@ def main():
     ui_tick = ui[tick_start:tick_end]
     assert "if (current == Screen::SET_BATTERY)" in ui_tick
     assert "refreshBatteryInfo();" in ui_tick
-    assert "CRATE:" in setup and "Зарядные сессии:" in setup and "Разрядные сессии:" in setup
+    assert "CRATE:" in setup and '"ЗАРЯД' in setup and '"РАЗРЯД' in setup
+    assert "Сессий:" in setup and "MAX17048 не измеряет ток и ёмкость в мА·ч" in setup
     assert "MAX17048 не измеряет ток и ёмкость в мА·ч" in setup
     print("RTC/MAX17048 integration contract: PASS")
 
