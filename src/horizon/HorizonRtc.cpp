@@ -135,12 +135,20 @@ bool HorizonRtc::begin(void)
     return true;
 }
 
-uint32_t HorizonRtc::getEpoch(void) const
+uint32_t HorizonRtc::getEpoch(void)
 {
-    if (!found)
+    // Retry discovery after a shared-I2C bus recovery or late peripheral start.
+    if (!found && !begin())
         return 0;
     uint8_t r[7] = {};
-    if (!readRegs(kRegSec, r, sizeof(r)) || (r[0] & kVL))
+    if (!readRegs(kRegSec, r, sizeof(r))) {
+        found = false;
+        vl = false;
+        ILOG_ERROR("Horizon: BM8563 read failed; will retry discovery");
+        return 0;
+    }
+    vl = (r[0] & kVL) != 0;
+    if (vl)
         return 0;
 
     const uint8_t masks[7] = {0x7F, 0x7F, 0x3F, 0x3F, 0x07, 0x1F, 0xFF};
