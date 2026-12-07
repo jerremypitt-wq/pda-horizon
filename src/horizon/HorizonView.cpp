@@ -250,9 +250,11 @@ void HorizonView::pollBattery(uint32_t nowMs)
     lastBatteryMs = nowMs;
     hzBatteryPoll(vbat);
     battery = vbat.percent; // -1 при обрыве; не подменять показаниями радио
-    bool phaseStarted = batStats.observe(vbat, nowMs);
-    // LittleFS не писать каждые 30 с: переход фазы и раз в 10 минут.
-    if (batStats.dirty && (phaseStarted || nowMs - lastBatterySaveMs >= 600000) && batStats.save())
+    const uint32_t wallEpoch = getActTime(); // BM8563 UTC; 0 when RTC is invalid
+    const bool phaseChanged = batStats.observe(vbat, nowMs, wallEpoch);
+    // 5-minute checkpoints bound power-loss data loss without hammering flash;
+    // every charge/discharge transition is persisted immediately.
+    if (batStats.dirty && (phaseChanged || nowMs - lastBatterySaveMs >= 300000u) && batStats.save())
         lastBatterySaveMs = nowMs;
 }
 
@@ -615,6 +617,8 @@ void HorizonView::notifyReboot(bool show)
 
 void HorizonView::notifyShutdown(void)
 {
+    if (batStats.dirty && batStats.save())
+        lastBatterySaveMs = millis();
     if (ui)
         ui->toast("Узел выключается...");
 }
