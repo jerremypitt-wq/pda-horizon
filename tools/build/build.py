@@ -178,12 +178,21 @@ def main(argv=None) -> int:
         print(f"\nЦель сборки: {target.display_name}, ОС {target.os_id}.")
         print(f"Рабочее дерево: {target.workspace}; PlatformIO env: {target.pio_env}.")
 
-    if os_id == "horizon" and (args.no_fs or args.game):
-        print("ОШИБКА: --no-fs и --game пока поддерживаются только Hermes.")
-        return 2
-    if os_id == "horizon" and (args.out or args.name or args.flash_mode or args.flash_freq
-                               or args.flash_size or args.boot_app0 or args.force or args.no_zip) and not args.package:
+    package_options = (
+        args.out or args.name or args.flash_mode or args.flash_freq
+        or args.flash_size or args.boot_app0 or args.force or args.no_zip or args.unique
+    )
+    if package_options and not args.package:
         print("ОШИБКА: параметры упаковки требуют --package.")
+        return 2
+    if os_id == "horizon" and (args.no_fs or args.game or args.unique):
+        print("ОШИБКА: --no-fs, --game и --unique пока поддерживаются только Hermes.")
+        return 2
+    if os_id == "hermes" and args.all and args.out:
+        print("ОШИБКА: --out нельзя использовать вместе с --all.")
+        return 2
+    if args.force and args.unique:
+        print("ОШИБКА: --force и --unique несовместимы.")
         return 2
 
     return run_child(os_id, panel, args)
