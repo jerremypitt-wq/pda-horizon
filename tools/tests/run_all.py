@@ -30,6 +30,29 @@ def run(label, argv):
         print(f"FAIL: {label}", flush=True)
         for line in failures:
             print("  " + line.strip(), flush=True)
+
+        # unittest writes one traceback block for every failed test. Print
+        # only source locations and a bounded assertion message so large C++
+        # source strings cannot hide the actual mismatch in CI.
+        for index, line in enumerate(lines):
+            if not line.startswith("FAIL: test_") and not line.startswith("ERROR: test_"):
+                continue
+            end = index + 1
+            while end < len(lines) and not lines[end].startswith(("FAIL: test_", "ERROR: test_")):
+                end += 1
+            details = []
+            for item in lines[index + 1:end]:
+                stripped = item.strip()
+                if (stripped.startswith("Traceback")
+                    or stripped.startswith('File "')
+                    or stripped.startswith("AssertionError:")
+                    or stripped.startswith("Error:")):
+                    details.append(stripped[:600])
+            if details:
+                print("  " + line.strip(), flush=True)
+                for detail in details[-5:]:
+                    print("    " + detail, flush=True)
+
         for line in summaries:
             print("  " + line.strip(), flush=True)
         if not failures:
