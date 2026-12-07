@@ -7,10 +7,31 @@ on:
       - tools/flasher/**
       - tools/build/**
       - fw/**
+      - src/horizon/**
+      - tools/tests/**
       - .github/workflows/horizon-flasher-windows.yml
+      - .github/workflows/horizon-host-tests.yml
   workflow_dispatch:
 
 jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install host compiler
+        run: sudo apt-get update && sudo apt-get install -y g++
+      - name: Install Python test dependencies
+        run: python -m pip install -r tools/flasher/requirements.txt
+      - name: Run Horizon host tests
+        run: python tools/tests/run_all.py
+
   flasher:
     runs-on: windows-latest
     permissions:
