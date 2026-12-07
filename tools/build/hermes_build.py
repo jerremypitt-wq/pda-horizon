@@ -23,8 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FLASHER_DIR = os.path.abspath(os.path.join(HERE, "..", "flasher_hermes"))
 
 FW_DIR_NAME = "firmware-hz-hermes"
-# env по умолчанию: командирский комплект 7.0". Другие платы - через
-# переменную окружения GERMES_ENV или аргумент --env (см. ENVS).
+# Профиль платы обязателен. Значение из GERMES_ENV допускается только если оно явно задано.
 ENVS = {
     "35": "elecrow-adv-35-germes",
     "50": "elecrow-adv-50-germes",
@@ -80,7 +79,7 @@ def check_python():
         f"Python {v[0]}.{v[1]} не подходит (нужен {MIN_PY[0]}.{MIN_PY[1]}-"
         f"{MAX_PY[0]}.{MAX_PY[1]}, лучше 3.13).\n"
         "Что делать: поставь Python 3.13 (python.org/downloads, "
-        "\"Windows installer (64-bit)\") и запусти: py -3.13 tools\\build\\build.py"
+        "\"Windows installer (64-bit)\") и запусти общий диспетчер: py -3.13 tools\\build\\build.py --os hermes --panel 35"
     )
 
 
@@ -236,7 +235,7 @@ def ensure_overlay(root, fw, py, env=None):
     # (перекопирование + бекап tftSetup только в первый раз), повтор безопасен.
     print("Синхронизирую оверлей Гермеса (fw/overlay.py)...")
     ov = os.path.join(root, "fw", "overlay_hermes.py")
-    # Панель передаём ЯВНО. Раньше оверлей звался без --panel и по умолчанию
+    # Панель передаём ЯВНО. Ранее overlay мог выбирать профиль по умолчанию
     # брал 7.0": при сборке 3.5"/5" в дерево ложился config.h от 7.0", и
     # #include "config.h" в GermesDisplay.cpp подхватывал его раньше
     # -I variants/... То есть образ собирался с чужой панелью.
@@ -457,7 +456,7 @@ def main(argv=None, root=None):
                     help="env PlatformIO напрямую (альтернатива --panel)")
     ap.add_argument("--panel", choices=list(PANEL_ORDER),
                     help='какая плата: 35 (3.5" SPI), 50 (5.0" RGB), '
-                         '70 (7.0" RGB, по умолчанию без --choose)')
+                         '70 (7.0" RGB)')
     ap.add_argument("--all", action="store_true",
                     help="собрать ВСЕ ТРИ прошивки подряд (3.5\", 5.0\", 7.0\")")
     ap.add_argument("--choose", action="store_true",
@@ -533,7 +532,7 @@ def main(argv=None, root=None):
               "и не подходит для полного стирания или первой записи.")
     if not args.package:
         manual_args = " ".join(package_args)
-        print(f"Шаг 2 (ZIP-пакет): package.bat {manual_args}")
+        print(f"Шаг 2 (ZIP-пакет): package.bat --os hermes {manual_args}")
         print("  Либо запусти tools\\build\\hermes_package.py тем же Python с "
               f"{manual_args}.")
         return 0
