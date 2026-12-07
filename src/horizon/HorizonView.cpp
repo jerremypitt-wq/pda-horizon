@@ -16,7 +16,6 @@
 #include "util/ILog.h"
 #include <stdlib.h> // strtoul для разбора маяков
 #include <string.h>
-#include <time.h>
 #include <utility>
 #if defined(HORIZON_PACKET_LINK) || defined(ARCH_ESP32) || defined(ARDUINO_ARCH_ESP32)
 #include <esp_system.h> // причина прошлой перезагрузки, без записи во flash
@@ -46,14 +45,6 @@ constexpr const char *kDossierBeaconPrefix = "HZ:DOSSIER:";
 constexpr size_t kDossierBeaconPrefixLen = sizeof("HZ:DOSSIER:") - 1;
 constexpr uint32_t kBeaconMinIntervalMs = 5000; // rate-limit маяков
 constexpr uint32_t kBeaconPeriodicMs = 15 * 60 * 1000; // переозвучка досье
-// Синхронизация времени от мастера: PRIVATE_APP-пакет, который Горизонты
-// перехватывают в packetReceived и применяют. Формат: "HZT1" + uint32 LE epoch.
-// Штатные клиенты PRIVATE_APP молча игнорируют - эфир не засоряем.
-constexpr const char *kTimeSyncMagic = "HZT1";
-constexpr size_t kTimeSyncMagicLen = 4;
-constexpr size_t kTimeSyncPayloadLen = 8;
-constexpr uint32_t kTimeSyncMinEpoch = 1704067200; // 2024-01-01 UTC
-constexpr uint32_t kTimeSyncMaxEpoch = 2082758400; // 2036-01-01 UTC
 // Точки карты (см. docs/MAP.md раздел 2): широковещательный текст в канале,
 // который Горизонты перехватывают и не показывают.
 // HZ:POI:<id>|<total>|<idx>|<type>|<name>|<x>|<y>|<sender>|<chunk>
@@ -94,37 +85,20 @@ HorizonView &HorizonView::instance(void)
     return *gui;
 }
 
-// Подкласс контроллера: открывает protected generic send() для сырых пакетов
-// (синхронизация времени через PRIVATE_APP). Форк не трогаем.
-class HzController : public ViewController {
-  public:
-    bool sendRaw(uint32_t to, uint8_t ch, uint8_t hopLimit, meshtastic_PortNum portnum,
-                 const unsigned char *bytes, size_t len)
-    {
-        // NOTE: send() читает все 233 байта буфера независимо от len (см. форк),
-        // поэтому передаём только полный занулённый буфер - перечтения нет.
-        unsigned char buf[meshtastic_Constants_DATA_PAYLOAD_LEN] = {};
-        if (len > sizeof(buf))
-            return false;
-        memcpy(buf, bytes, len);
-        return send(to, ch, hopLimit, 0, portnum, false, false, buf, len);
-    }
-};
-
-HzController *HorizonView::hzController(void)
-{
-    return static_cast<HzController *>(controller);
-}
+// The standard ViewController handles radio actions; the clock is local to BM8563.
+class HzController : public ViewController {};
 
 HorizonView::HorizonView(const DisplayDriverConfig *cfg, DisplayDriver *driver)
     : MeshtasticView(cfg, driver, new HzController)
 {
     memset(radioCh, 0, sizeof(radioCh));
-    time(&bootTime);
 }
 
 void HorizonView::init(IClientBase *client)
 {
+    bootMs = millis();
+    actTime = 0;
+    actTimeMs = bootMs;
 #if defined(HORIZON_PACKET_LINK) || defined(ARCH_ESP32) || defined(ARDUINO_ARCH_ESP32)
     lastResetReason = (int)esp_reset_reason();
 #endif
@@ -170,31 +144,19 @@ void HorizonView::init(IClientBase *client)
         ILOG_ERROR("Horizon: shared GT911/RTC/MAX I2C bus is unavailable");
     }
 
-    // Сначала читаем сохранённое время как резерв. Валидный RTC имеет
-    // приоритет: он продолжал идти, пока ПДА был выключен.
-    HorizonConfig::instance().loadTime();
-    bool restoredStoredTime = false;
-    {
-        HorizonConfig &tcfg = HorizonConfig::instance();
-        if (tcfg.savedEpoch > 1000000) {
-            uint32_t now = millis();
-            uint32_t dt = 0;
-            if (now >= tcfg.savedMs && now - tcfg.savedMs < 172800000UL)
-                dt = (now - tcfg.savedMs) / 1000;
-            setActTime(tcfg.savedEpoch + dt);
-            timeStale = true;
-            restoredStoredTime = true;
-            ILOG_INFO("Horizon: stored time restored %u (+%us) STALE",
-                      (unsigned)tcfg.savedEpoch, (unsigned)dt);
-        }
-    }
-    const uint32_t rtcEpoch = HorizonRtc::instance().getEpoch();
+    // BM8563 is the persistent wall clock. Do not reconstruct elapsed time
+    // from millis(), flash timestamps, packet rx_time or another mesh node:
+    // those sources cannot account for a fully powered-off interval.
+    const uint32_t rtcEpoch = sharedI2cReady ? HorizonRtc::instance().getEpoch() : 0;
     if (rtcEpoch > 1000000) {
         setActTime(rtcEpoch);
-        timeStale = false;
-        ILOG_INFO("Horizon: time restored from BM8563 RTC %u", (unsigned)rtcEpoch);
-    } else if (!restoredStoredTime && HorizonRtc::instance().voltageLow()) {
-        ILOG_INFO("Horizon: RTC time is invalid (VL=1); waiting for manual/network time");
+        ILOG_INFO("Horizon: authoritative time loaded from BM8563 %u", (unsigned)rtcEpoch);
+    } else if (HorizonRtc::instance().present() && HorizonRtc::instance().voltageLow()) {
+        ILOG_ERROR("Horizon: BM8563 VL=1; check/install CR1220 backup cell, then set time");
+    } else if (HorizonRtc::instance().present()) {
+        ILOG_ERROR("Horizon: BM8563 returned an invalid date; set time manually");
+    } else {
+        ILOG_ERROR("Horizon: no BM8563 RTC; wall clock unavailable until hardware is repaired");
     }
     // Свой номер - ещё до реставра истории: свои исходящие сразу лягут
     // по собеседникам, а не в «чат с собой» (0 на первом запуске - не беда,
@@ -298,9 +260,7 @@ bool HorizonView::bootReady(void) const
 {
     if (configComplete && messagesRestored)
         return true;
-    time_t now;
-    time(&now);
-    return (now - bootTime) > 14; // не держим на заставке дольше 14 c
+    return (uint32_t)(millis() - bootMs) > 14000u; // startup timeout is monotonic, not wall-clock based
 }
 
 // ---------------- входящие данные ----------------
@@ -481,19 +441,9 @@ void HorizonView::packetReceived(const meshtastic_MeshPacket &p)
         groupContacts.observe(p.from, (uint8_t)p.channel,
                               p.which_payload_variant == meshtastic_MeshPacket_decoded_tag))
         nodesDirty = true;
-    if (p.decoded.portnum == meshtastic_PortNum_PRIVATE_APP && handleTimeSync(p)) {
-        notePacketTools(p); // в статистику пакет идёт, в чат/лог/звук - нет
-        return;
-    }
     MeshtasticView::packetReceived(p);
-    // Синхронизация часов от сети: часы не шли вообще - принять любое валидное
-    // время; восстановлены из файла - принять первое время, идущее вперёд.
-    // Назад часы по сети не переводим никогда.
-    if (p.rx_time > 1000000 && p.rx_time > getActTime() && (getActTime() < 1000000 || timeStale)) {
-        setActTime(p.rx_time);
-        timeStale = false;
-        persistTime();
-    }
+    // Radio packet timestamps are metadata only. The local wall clock is never
+    // corrected by a peer, a packet receive timestamp, or an in-game beacon.
     notePacketTools(p);
 }
 
@@ -597,29 +547,17 @@ void HorizonView::updateLoRaConfig(const meshtastic_Config_LoRaConfig &cfg)
     gotLoRa = true;
 }
 
-void HorizonView::persistTime(void)
+bool HorizonView::setManualTime(uint32_t epoch)
 {
-    const uint32_t now = getActTime();
-    if (now <= 1000000)
-        return;
-
-    const uint32_t nowMs = millis();
-    HorizonConfig::instance().saveTime(now, nowMs);
-    // Не записываем в RTC восстановленное из файла приблизительное время:
-    // аппаратные часы обновляются только после ручной/сетевой коррекции
-    // или когда сами были доверенным источником при старте.
-    if (!timeStale)
-        HorizonRtc::instance().tick(nowMs, now);
-}
-
-void HorizonView::setManualTime(uint32_t epoch)
-{
-    if (epoch < 1000000)
-        return;
+    // A manual change is successful only when BM8563 accepted it and the
+    // written value was read back. Never claim a RAM-only time will survive off.
+    if (epoch <= 1000000 || !HorizonRtc::instance().setEpoch(epoch)) {
+        ILOG_ERROR("Horizon: manual time rejected; BM8563 write/readback failed");
+        return false;
+    }
     setActTime(epoch);
-    timeStale = false;
-    persistTime();
-    ILOG_INFO("Horizon: manual time %u", (unsigned)epoch);
+    ILOG_INFO("Horizon: hardware clock set to %u", (unsigned)epoch);
+    return true;
 }
 
 uint32_t HorizonView::getActTime(void) const
@@ -637,17 +575,9 @@ void HorizonView::setActTime(uint32_t t)
 
 void HorizonView::updateTime(uint32_t timeVal)
 {
-    time_t local;
-    time(&local);
-    if (local > 1000000) {
-        setActTime((uint32_t)local);
-        timeStale = false;
-        persistTime();
-    } else if (timeVal > getActTime()) {
-        setActTime(timeVal);
-        timeStale = false;
-        persistTime();
-    }
+    // Meshtastic's optional time callback is deliberately ignored. Only the
+    // local BM8563 or an explicit user setting may establish wall-clock time.
+    (void)timeVal;
 }
 
 void HorizonView::notifyConnected(const char *info)
@@ -731,7 +661,7 @@ const char *HorizonView::displayName(uint32_t nodeNum) const
 uint32_t HorizonView::trustedContactTime(void) const
 {
     uint32_t t = getActTime();
-    return !timeStale && t >= HzContacts::kMinEpoch && t < 2082758400u ? t : 0;
+    return t >= HzContacts::kMinEpoch && t < 4102444800u ? t : 0;
 }
 
 bool HorizonView::contactAge(uint32_t node, uint32_t &seconds) const
@@ -895,86 +825,20 @@ void HorizonView::announceDossier(void)
         return;
     lastBeaconMs = now;
     HorizonConfig &cfg = HorizonConfig::instance();
-    // Время в маяке - только доверенное (свои часы выставлены и не протухли),
-    // иначе 0: чужое «примерно» хуже отсутствия времени.
-    uint32_t ep = (!timeStale && getActTime() > 1000000) ? getActTime() : 0;
+    // Keep the legacy epoch field at zero for older Horizon builds, but never
+    // distribute wall-clock values through dossier beacons.
     char buf[96];
-    snprintf(buf, sizeof(buf), "%s%u:%u:%u:%s", kDossierBeaconPrefix, cfg.rank, cfg.group, ep, cfg.callsign);
+    snprintf(buf, sizeof(buf), "%s%u:%u:0:%s", kDossierBeaconPrefix, cfg.rank, cfg.group, cfg.callsign);
     ILOG_INFO("Horizon: announce dossier '%s'", buf);
     sendChannelRaw(cfg.generalCh, buf);
-}
-
-void HorizonView::broadcastTimeSync(void)
-{
-    if (!radioConnected()) {
-        if (ui)
-            ui->toast(HZ_NO_LINK);
-        return;
-    }
-    HorizonConfig &cfg = HorizonConfig::instance();
-    uint32_t ep = getActTime();
-    if (ep < 1000000 || timeStale) {
-        if (ui)
-            ui->toast("Сначала установите время");
-        return;
-    }
-    uint8_t hop = gotLoRa ? (uint8_t)lora.hop_limit : 3;
-    if (hop == 0)
-        hop = 3;
-    unsigned char payload[kTimeSyncPayloadLen];
-    memcpy(payload, kTimeSyncMagic, kTimeSyncMagicLen);
-    payload[4] = (unsigned char)(ep & 0xFF);
-    payload[5] = (unsigned char)((ep >> 8) & 0xFF);
-    payload[6] = (unsigned char)((ep >> 16) & 0xFF);
-    payload[7] = (unsigned char)((ep >> 24) & 0xFF);
-    if (hzController()->sendRaw(0xFFFFFFFFu, cfg.generalCh, hop, meshtastic_PortNum_PRIVATE_APP, payload,
-                                kTimeSyncPayloadLen)) {
-        if (ui)
-            ui->toast("Время разослано");
-    } else if (ui) {
-        ui->toast(HZ_NO_LINK);
-    }
-    ILOG_INFO("Horizon: time sync broadcast %u", (unsigned)ep);
-}
-
-bool HorizonView::handleTimeSync(const meshtastic_MeshPacket &p)
-{
-    if (p.which_payload_variant != meshtastic_MeshPacket_decoded_tag)
-        return false;
-    const meshtastic_Data &d = p.decoded;
-    if (d.payload.size < kTimeSyncPayloadLen || memcmp(d.payload.bytes, kTimeSyncMagic, kTimeSyncMagicLen) != 0)
-        return false;
-    if (p.from == ownNode)
-        return true; // своё эхо (релей вернул) - часы уже такие
-    uint32_t ep = (uint32_t)d.payload.bytes[4] | ((uint32_t)d.payload.bytes[5] << 8) |
-                  ((uint32_t)d.payload.bytes[6] << 16) | ((uint32_t)d.payload.bytes[7] << 24);
-    if (ep < kTimeSyncMinEpoch || ep >= kTimeSyncMaxEpoch) {
-        ILOG_INFO("Horizon: time sync out of range %u", (unsigned)ep);
-        return true;
-    }
-    // Явная игровая метка времени от любого узла сети: применяем всегда,
-    // в том числе назад (отмотка игры).
-    setManualTime(ep);
-    if (ui) {
-        char db[16], tb[16];
-        HorizonUI::fmtDate(ep, db, sizeof(db));
-        HorizonUI::fmtTime(ep, tb, sizeof(tb));
-        char msg[96];
-        snprintf(msg, sizeof(msg), "Время: %s %s (%.32s)", db, tb, displayName(p.from));
-        ui->toast(msg);
-    }
-    ILOG_INFO("Horizon: time sync applied %u from 0x%08x", (unsigned)ep, (unsigned)p.from);
-    return true;
 }
 
 void HorizonView::handleDossierBeacon(uint32_t from, const char *msg, bool canReply)
 {
     if (from == 0 || from == ownNode || !msg)
         return;
-    // Формат: HZ:DOSSIER:<rank>:<group>[:<epoch>]:<callsign>. Третье числовое
-    // поле - всегда epoch нового формата: валидное время либо 0 (часы гостя
-    // не выставлены). Ноль тоже пропускаем, иначе позывной получит префикс
-    // «0:». Без третьего числового поля остаток - позывной целиком (старье).
+    // Accept both the current HZ:DOSSIER:<rank>:<group>:0:<callsign> form
+    // and older beacons carrying an epoch, but never use radio time for RTC.
     const char *p = msg + kDossierBeaconPrefixLen;
     char *e1 = nullptr;
     char *e2 = nullptr;
@@ -983,46 +847,24 @@ void HorizonView::handleDossierBeacon(uint32_t from, const char *msg, bool canRe
     if (!e1 || *e1 != ':')
         return;
     unsigned long group = strtoul(e1 + 1, &e2, 10);
-    if (!e2 || *e2 != ':' || !*(e2 + 1))
+    if (!e2 || *e2 != ':' || !*(e2 + 1) || rank > 3 || group > 9)
         return;
-    if (rank > 3 || group > 9)
-        return;
-    const char *rest = e2 + 1;
-    const char *callsign = rest;
-    uint32_t epoch = 0;
-    unsigned long maybeEpoch = strtoul(rest, &e3, 10);
-    if (e3 && *e3 == ':' && *(e3 + 1) && (maybeEpoch > 1000000 || maybeEpoch == 0)) {
-        epoch = (uint32_t)maybeEpoch;
+
+    const char *callsign = e2 + 1;
+    const unsigned long legacyEpoch = strtoul(callsign, &e3, 10);
+    if (e3 && *e3 == ':' && *(e3 + 1) && (legacyEpoch > 1000000 || legacyEpoch == 0))
         callsign = e3 + 1;
-    }
-    bool known = store.findDossier(from) != nullptr;
+
+    const bool known = store.findDossier(from) != nullptr;
     store.upsertDossier(from, callsign, (uint8_t)rank, (uint8_t)group, getActTime());
     if (canReply) {
         contacts.heard(from, HorizonConfig::instance().generalCh, callsign, millis(), trustedContactTime());
         nodesDirty = true;
+        if (!known)
+            announceDossier();
     }
-    // Время от маяка: свои часы не выставлены или протухли - принять время
-    // отправителя, если оно валидно и идёт вперёд. Назад - никогда.
-    if (epoch > 1000000 && epoch > getActTime() && (getActTime() < 1000000 || timeStale)) {
-        setActTime(epoch);
-        timeStale = false;
-        persistTime();
-        ILOG_INFO("Horizon: time adopted from beacon %08x: %u", (unsigned)from, (unsigned)epoch);
-    }
-    ILOG_INFO("Horizon: dossier %08x '%s' rank=%u group=%u", (unsigned)from, callsign, (unsigned)rank,
-              (unsigned)group);
-    if (canReply) {
-        // Ответить: новому - представиться; тому, у кого нет времени, -
-        // поделиться своим (только доверенным). Петли нет: получивший время
-        // перестаёт быть «нуждающимся», дальше отвечаем только новым.
-        uint32_t mine = getActTime();
-        bool iHaveTime = mine > 1000000 && !timeStale;
-        bool peerNeedsTime = (epoch <= 1000000);
-        if (!peerNeedsTime && iHaveTime && epoch < mine && (mine - epoch) > 300)
-            peerNeedsTime = true; // часы гостя отстали больше чем на 5 минут
-        if (!known || (iHaveTime && peerNeedsTime))
-            announceDossier(); // представиться в ответ (с rate-limit внутри)
-    }
+    ILOG_INFO("Horizon: dossier %08x '%s' rank=%u group=%u", (unsigned)from, callsign,
+              (unsigned)rank, (unsigned)group);
 }
 
 // ---------------- карта: точки ----------------
