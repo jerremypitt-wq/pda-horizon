@@ -7,13 +7,13 @@ TextMessageModule.cpp - БЕЗ правок platformio.ini и БЕЗ форка 
 Оригиналы сохраняются в .stock-germes;
 неизвестный исходник или повреждённая копия останавливают наложение.
 Сборка после наложения - стоковым env Meshtastic для нужной панели Elecrow.
-Раньше это был 3.5", теперь проект живёт на планшетах: env и класс панели
-выбираются флагом --panel (35/50/70), по умолчанию 70 (7.0" Advance).
+Проект поддерживает 3.5", 5.0" и 7.0": env и класс панели всегда
+задаются явным обязательным флагом --panel (35/50/70); угадывания нет.
 
 Что копируется (подробности в fw/README.md):
  1. src/germes/*.h|*.cpp|*.c       -> <fw>/src/germes/
  2. fw/vendor_germes/**                     -> <fw>/src/germes/** (NodeStore, с подпапками)
- 3. variants/elecrow-adv-{35,50,70}/config.h -> <fw>/src/germes/config.h (класс панели)
+ 3. variants/elecrow-adv-{35-germes,50,70}/config.h -> <fw>/src/germes/config.h (класс панели)
  4. fw/germes_target_firmware.h      -> <fw>/src/germes/germes_target.h (вкус!)
  5. fw/tftSetup_germes.cpp          -> <fw>/src/graphics/tftSetup.cpp (бекап .stock)
  6. FSCommon.h: не форматировать ФС при сбое монтирования (с бекапом).
@@ -25,7 +25,7 @@ TextMessageModule.cpp - БЕЗ правок platformio.ini и БЕЗ форка 
 
 Использование (Windows, PowerShell, из клона прошивки на теге v2.8.1):
   pio pkg install -e elecrow-adv1-43-50-70-tft
-  python C:\\path\\to\\ptp-germes\\fw\\overlay.py --fw . --panel 70
+  python C:\\path\\to\\pda-horizon\\fw\\overlay_hermes.py --fw . --panel 35 --env elecrow-adv-35-tft
   pio run -e elecrow-adv1-43-50-70-tft
 
 Откат: overlay.py --fw . --revert
