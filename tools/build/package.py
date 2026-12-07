@@ -114,8 +114,10 @@ def main(argv=None) -> int:
     command = [sys.executable, str(PACKAGERS[os_id])]
     if args.all:
         command.append("--all")
-    else:
+    elif os_id == "hermes":
         command.extend(["--panel", panel])
+    # Horizon currently has a single 3.5-inch packager target and does not
+    # accept --panel; target validation above still guards OS × board support.
     for option, value in (
         ("--out", args.out), ("--name", args.name),
         ("--flash-mode", args.flash_mode), ("--flash-freq", args.flash_freq),
