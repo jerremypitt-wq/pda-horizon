@@ -277,6 +277,7 @@ class HorizonView : public MeshtasticView
     uint32_t actTime = 0;   // последняя метка из BM8563 или ручной установки (UTC)
     uint32_t actTimeMs = 0; // millis() в момент чтения/установки RTC
     uint32_t bootMs = 0;    // таймер запуска, не зависит от системных часов
+    uint32_t lastRtcRefreshMs = 0; // периодически обновляем монотонную базу по BM8563
     void setActTime(uint32_t t); // обновить программный ход часов от RTC
     bool connected = false;
     bool buzzerSilenced = false; // прошивочный зуммер уже гасили в этой загрузке
