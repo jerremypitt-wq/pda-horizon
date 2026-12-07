@@ -15,7 +15,7 @@ def run(label, argv):
     result = subprocess.run(argv, cwd=ROOT, text=True, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, errors="replace")
     if result.returncode:
-        print(f"FAIL: {label}\n{result.stdout[-8000:]}", flush=True)
+        print(f"FAIL: {label}\n{result.stdout[-50000:]}", flush=True)
         raise SystemExit(result.returncode)
     print(f"PASS: {label}", flush=True)
     return result.stdout
