@@ -38,8 +38,8 @@ def load_mod(name, path):
     return mod
 
 
-build = load_mod("hzbuild", os.path.join(BUILD_DIR, "build.py"))
-pkg = load_mod("hzpackage", os.path.join(BUILD_DIR, "package.py"))
+build = load_mod("hzbuild", os.path.join(BUILD_DIR, "horizon_build.py"))
+pkg = load_mod("hzpackage", os.path.join(BUILD_DIR, "horizon_package.py"))
 
 print("== build.py: чистые функции ==")
 check("py-ok-313", build.python_ok((3, 13, 1)))
@@ -130,40 +130,40 @@ def craft_build(d, versioned=False):
 
 
 root1 = os.path.join(TMP, "root1")
-bdir = craft_build(os.path.join(root1, "firmware-hz", ".pio", "build", build.ENV),
+bdir = craft_build(os.path.join(root1, "firmware-hz-horizon", ".pio", "build", build.ENV),
                    versioned=True)
 rows = build.verify_outputs(root1)
 check("verify-versioned", len(rows) == 4 and rows[0][0] == "firmware.bin"
       and rows[0][2] == 2048, str(rows))
 root2 = os.path.join(TMP, "root2")
-craft_build(os.path.join(root2, "firmware-hz", ".pio", "build", build.ENV))
+craft_build(os.path.join(root2, "firmware-hz-horizon", ".pio", "build", build.ENV))
 rows = build.verify_outputs(root2)
 check("verify-exact", len(rows) == 4)
-os.remove(os.path.join(root2, "firmware-hz", ".pio", "build", build.ENV, "firmware.bin"))
+os.remove(os.path.join(root2, "firmware-hz-horizon", ".pio", "build", build.ENV, "firmware.bin"))
 try:
     build.verify_outputs(root2)
     check("verify-missing", False, "no Fail raised")
 except build.Fail as e:
     check("verify-missing", "firmware.bin" in str(e), str(e))
 build.stamp_version(root2, "1.2.3")
-with open(os.path.join(root2, "firmware-hz", ".pio", "build", build.ENV,
+with open(os.path.join(root2, "firmware-hz-horizon", ".pio", "build", build.ENV,
                        build.STAMP_FILE)) as f:
     check("stamp-file", f.read().strip() == "1.2.3")
 
 print("== build.py --help ==")
 r = subprocess.run([sys.executable, os.path.join(BUILD_DIR, "build.py"), "--help"],
                    capture_output=True, text=True, encoding="utf-8", errors="replace")
-check("build-help", r.returncode == 0 and "шаг 1 из 2" in r.stdout, r.stdout + r.stderr)
+check("build-help", r.returncode == 0 and "Сборка Horizon / Hermes" in r.stdout, r.stdout + r.stderr)
 r = subprocess.run([sys.executable, os.path.join(BUILD_DIR, "package.py"), "--help"],
                    capture_output=True, text=True, encoding="utf-8", errors="replace")
-check("package-help", r.returncode == 0 and "шаг 2 из 2" in r.stdout, r.stdout + r.stderr)
+check("package-help", r.returncode == 0 and "Упаковка Horizon / Hermes" in r.stdout, r.stdout + r.stderr)
 
 print("== package.py: сквозная упаковка на синтетике ==")
 root3 = os.path.join(TMP, "root3")
 os.makedirs(os.path.join(root3, "src", "horizon"), exist_ok=True)
 with open(os.path.join(root3, "src", "horizon", "HorizonStrings.h"), "w") as f:
     f.write('constexpr const char *kFirmwareVersion = "9.9.9";\n')
-craft_build(os.path.join(root3, "firmware-hz", ".pio", "build", build.ENV), versioned=True)
+craft_build(os.path.join(root3, "firmware-hz-horizon", ".pio", "build", build.ENV), versioned=True)
 cwd = os.getcwd()
 try:
     code = pkg.main([], root=root3)
@@ -199,7 +199,7 @@ root4 = os.path.join(TMP, "root4")
 os.makedirs(os.path.join(root4, "src", "horizon"), exist_ok=True)
 with open(os.path.join(root4, "src", "horizon", "HorizonStrings.h"), "w") as f:
     f.write('constexpr const char *kFirmwareVersion = "9.9.9";\n')
-b4 = craft_build(os.path.join(root4, "firmware-hz", ".pio", "build", build.ENV),
+b4 = craft_build(os.path.join(root4, "firmware-hz-horizon", ".pio", "build", build.ENV),
                  versioned=True)
 with open(os.path.join(b4, "hz_fw_version.txt"), "w") as f:
     f.write("1.0.0\n")
