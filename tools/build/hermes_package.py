@@ -34,7 +34,7 @@ def main(argv=None, root=None):
                     help="краткая форма выбора панели: 35, 50 или 70")
     ap.add_argument("--panel", choices=["35", "50", "70"], default=None,
                     help='под какую плату пакет: 35 (3.5"), 50 (5.0"), '
-                         '70 (7.0"). По умолчанию - из --env или GERMES_ENV')
+                         '70 (7.0"). Профиль панели обязателен')
     ap.add_argument("--env", default=None,
                     help="env PlatformIO напрямую (альтернатива --panel)")
     ap.add_argument("--all", action="store_true",
@@ -82,7 +82,7 @@ def main(argv=None, root=None):
                       root, hzbuild.FW_DIR_NAME, ".pio", "build", hzbuild.ENVS[p]))]
         if not panels:
             print("ОШИБКА: не собрана ни одна панель.\n"
-                  "Что делать: сначала шаг 1 - py -3.13 tools\\build\\build.py --all")
+                  "Что делать: сначала шаг 1 - py -3.13 tools\\build\\build.py --os hermes --all")
             return 1
         skipped = [p for p in hzbuild.PANEL_ORDER if p not in panels]
         if skipped:
@@ -146,7 +146,7 @@ def package_one(args, hzbuild, root, ver, panel):
     build = os.path.join(root, hzbuild.FW_DIR_NAME, ".pio", "build", env)
     if not os.path.isdir(build):
         print(f"ОШИБКА: нет каталога сборки: {build}\n"
-              f"Что делать: сначала шаг 1 - py -3.13 tools\\build\\build.py --panel {panel}")
+              f"Что делать: сначала шаг 1 - py -3.13 tools\\build\\build.py --os hermes --panel {panel}")
         return 1
     print(f"\n== Плата {panel}: {hzbuild.PANEL_NAMES[panel]} ==")
     if args.no_fs:
@@ -205,7 +205,7 @@ def package_one(args, hzbuild, root, ver, panel):
         print(f"Версии совпали: прошивка v{fw}. Пакет честный.")
     if not args.no_zip:
         print("Дальше: GermesFlasher.exe (поле) или "
-              f"{sys.executable} tools\\flasher\\flasher_gui.py (исходники).")
+              f"{sys.executable} tools\\flasher_hermes\\flasher.py (ROM recovery CLI) (исходники).")
     return 0
 
 
