@@ -86,14 +86,15 @@ class ServiceClient:
         if timeout <= 0:
             raise ValueError("timeout must be positive")
         cmd = int(command)
-        sequence = self._next_sequence()
-        frame = Frame(FrameKind.REQUEST, cmd, sequence, bytes(payload))
-        wire = encode_frame(frame, max_payload=self.parser.max_payload)
 
         with self._lock:
             is_open = getattr(self.transport, "is_open", True)
             if is_open is False:
                 raise ServiceError("serial transport is closed")
+
+            sequence = self._next_sequence()
+            frame = Frame(FrameKind.REQUEST, cmd, sequence, bytes(payload))
+            wire = encode_frame(frame, max_payload=self.parser.max_payload)
 
             written = self.transport.write(wire)
             if written is not None and written != len(wire):
@@ -121,6 +122,7 @@ class ServiceClient:
                     if not chunk:
                         continue
 
+                    matched = None
                     for received in self.parser.feed(chunk):
                         if received.kind == FrameKind.EVENT:
                             self.events.append(received)
@@ -136,7 +138,15 @@ class ServiceClient:
                                 "response command does not match request "
                                 f"(expected 0x{cmd:04X}, got 0x{received.command:04X})"
                             )
-                        return received
+                        if matched is None:
+                            matched = received
+                        else:
+                            # A duplicate response must not hide a later event
+                            # in the same USB read; keep it for diagnostics.
+                            self.unmatched.append(received)
+
+                    if matched is not None:
+                        return matched
             finally:
                 if can_set_timeout:
                     self.transport.timeout = old_timeout
