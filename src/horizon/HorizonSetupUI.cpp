@@ -1449,34 +1449,27 @@ void HorizonUI::cbSetApplyDisplay(lv_event_t *e)
 
 void HorizonUI::refreshBatteryInfo(void)
 {
-    if (!setBattInfo || !lv_obj_is_valid(setBattInfo))
-        return;
-
+    if (!setBattInfo || !lv_obj_is_valid(setBattInfo)) return;
     if (!view->batteryFound()) {
-        lv_label_set_text(setBattInfo, "MAX17048 не обнаружен. Проверьте питание модуля, J13 и общую I2C-шину.");
+        lv_label_set_text(setBattInfo,"MAX17048 не обнаружен. Проверьте питание модуля, J13 и общую I2C-шину.");
         return;
     }
-
-    const HzBatteryStats &st = view->batteryStats();
-    const int pct = view->myBattery();
-    const int mv = view->batteryMv();
-    if (pct < 0 || mv < 0) {
-        lv_label_set_text(setBattInfo, "MAX17048 найден, но SOC/напряжение недоступны. Проверьте J13 и I2C.");
+    const HzBatteryStats &st=view->batteryStats();
+    const int pct=view->myBattery(), mv=view->batteryMv();
+    if (pct<0||mv<0) {
+        lv_label_set_text(setBattInfo,"MAX17048 найден, но SOC/напряжение недоступны. Проверьте J13 и I2C.");
         return;
     }
-
     auto duration=[](uint32_t sec,char *out,size_t cap) {
         snprintf(out,cap,"%lu ч %02lu мин",(unsigned long)(sec/3600),(unsigned long)((sec%3600)/60));
     };
     auto stamp=[](uint32_t epoch,char *out,size_t cap) {
-        if (!epoch) { snprintf(out,cap,"нет RTC"); return; }
-        char date[16],time[16];
-        fmtDate(epoch,date,sizeof(date));
-        fmtTime(epoch,time,sizeof(time));
+        if(!epoch){snprintf(out,cap,"нет RTC");return;}
+        char date[16],time[16]; fmtDate(epoch,date,sizeof(date)); fmtTime(epoch,time,sizeof(time));
         snprintf(out,cap,"%s %s",date,time);
     };
-    char totalCharge[24],totalDischarge[24],activeD[24],activeC[24];
-    char lastD[24],lastC[24],lastDStart[32],lastDEnd[32],lastCStart[32],lastCEnd[32];
+    char totalCharge[24],totalDischarge[24],activeD[24],activeC[24],lastD[24],lastC[24];
+    char lastDStart[32],lastDEnd[32],lastCStart[32],lastCEnd[32];
     duration(st.chargeSeconds,totalCharge,sizeof(totalCharge));
     duration(st.dischargeSeconds,totalDischarge,sizeof(totalDischarge));
     duration(st.sessionSeconds,activeD,sizeof(activeD));
@@ -1492,55 +1485,53 @@ void HorizonUI::refreshBatteryInfo(void)
     const bool rateValid=view->batteryRateValid();
     const char *mode=!rateValid?"CRATE недоступен":(crate>0.83f?"заряд":(crate<-0.83f?"разряд":"покой"));
     const int remaining=st.remainingMinutes(pct,rateValid,crate);
-    const float chargeRate=st.observedChargePercentPerHour()>0.0f?st.observedChargePercentPerHour():crate;
-    int toFull=-1;
-    if (pct<100&&chargeRate>0.5f&&chargeRate<=40.0f)
-        toFull=(int)(((100.0f-(float)pct)/chargeRate)*60.0f+0.5f);
-
-    char estimate[48],chargeEstimate[48];
-    if (remaining>=0) snprintf(estimate,sizeof(estimate),"%d ч %02d мин",remaining/60,remaining%60);
-    else snprintf(estimate,sizeof(estimate),"недостаточно наблюдений");
-    if (toFull>=0) snprintf(chargeEstimate,sizeof(chargeEstimate),"%d ч %02d мин",toFull/60,toFull%60);
-    else snprintf(chargeEstimate,sizeof(chargeEstimate),"нет надёжной оценки");
-
     const float observedD=st.observedDischargePercentPerHour();
     const float observedC=st.observedChargePercentPerHour();
-    char text[900];
+    const float chargeRate=observedC>0.0f?observedC:crate;
+    int toFull=-1;
+    if(pct<100&&chargeRate>0.5f&&chargeRate<=40.0f)
+        toFull=(int)(((100.0f-(float)pct)/chargeRate)*60.0f+0.5f);
+    char estimate[40],chargeEstimate[40],dRate[32],cRate[32],currentD[96],currentC[96],lastDInfo[112],lastCInfo[112];
+    if(remaining>=0) snprintf(estimate,sizeof(estimate),"%d ч %02d мин",remaining/60,remaining%60);
+    else snprintf(estimate,sizeof(estimate),"недостаточно наблюдений");
+    if(toFull>=0) snprintf(chargeEstimate,sizeof(chargeEstimate),"%d ч %02d мин",toFull/60,toFull%60);
+    else snprintf(chargeEstimate,sizeof(chargeEstimate),"нет надёжной оценки");
+    if(observedD>0.0f) snprintf(dRate,sizeof(dRate),"%.1f %%/ч",observedD);
+    else snprintf(dRate,sizeof(dRate),"недостаточно данных");
+    if(observedC>0.0f) snprintf(cRate,sizeof(cRate),"%.1f %%/ч",observedC);
+    else snprintf(cRate,sizeof(cRate),"недостаточно данных");
+    if(st.sessionActive)
+        snprintf(currentD,sizeof(currentD),"%s · %d%% → %d%% · %d–%d мВ",activeD,st.sessionStartPct,st.sessionEndPct,st.sessionMinMv,st.sessionMaxMv);
+    else snprintf(currentD,sizeof(currentD),"нет активной сессии");
+    if(st.chargeSessionActive)
+        snprintf(currentC,sizeof(currentC),"%s · %d%% → %d%% · %d–%d мВ",activeC,st.chargeSessionStartPct,st.chargeSessionEndPct,st.chargeSessionMinMv,st.chargeSessionMaxMv);
+    else snprintf(currentC,sizeof(currentC),"нет активной сессии");
+    if(st.sessions)
+        snprintf(lastDInfo,sizeof(lastDInfo),"%s · %d%% → %d%%%s",lastD,st.lastSessionStartPct,st.lastSessionEndPct,st.lastSessionIncomplete?" · прервано":"");
+    else snprintf(lastDInfo,sizeof(lastDInfo),"нет завершённых сессий");
+    if(st.chargeSessions)
+        snprintf(lastCInfo,sizeof(lastCInfo),"%s · %d%% → %d%%%s",lastC,st.lastChargeSessionStartPct,st.lastChargeSessionEndPct,st.lastChargeSessionIncomplete?" · прервано":"");
+    else snprintf(lastCInfo,sizeof(lastCInfo),"нет завершённых сессий");
+
+    char text[1024];
     snprintf(text,sizeof(text),
         "MAX17048 · J13\n"
-        "Состояние: %d%% · %d.%02d В · %s\n"
-        "CRATE: %+.2f %%/ч (оценка микросхемы)\n"
-        "Напряжение за всё время: %d.%02d–%d.%02d В\n"
-        "Разрядные сессии: %lu · всего %s\n"
-        "Текущий разряд: %s · %d%% → %d%% · %d–%d мВ\n"
-        "Последний разряд: %s · %d%% → %d%%%s\n"
-        "Время последнего разряда: %s — %s\n"
-        "Наблюдаемый расход: %s\n"
-        "Прогноз до 10%%: %s\n"
-        "Зарядные сессии: %lu · всего %s\n"
-        "Текущая зарядка: %s · %d%% → %d%% · %d–%d мВ\n"
-        "Последняя зарядка: %s · %d%% → %d%%%s\n"
-        "Время последней зарядки: %s — %s\n"
-        "Наблюдаемая скорость зарядки: %s\n"
-        "Прогноз до 100%%: %s\n"
-        "Набранный SOC: %.1f экв. полных зарядов",
+        "Заряд: %d%% · %d.%02d В · режим: %s\n"
+        "CRATE: %+.2f %%/ч (расчётная скорость датчика)\n"
+        "Напряжение min/max за всё время: %d.%02d / %d.%02d В\n"
+        "РАЗРЯД\nСессий: %lu · суммарная работа: %s\n"
+        "Текущая: %s\nПоследняя: %s\nПоследняя сессия: %s — %s\n"
+        "Наблюдаемый расход: %s · прогноз до 10%%: %s\n"
+        "ЗАРЯД\nСессий: %lu · суммарная работа: %s\n"
+        "Текущая: %s\nПоследняя: %s\nПоследняя сессия: %s — %s\n"
+        "Наблюдаемая скорость зарядки: %s · прогноз до 100%%: %s\n"
+        "Набранный SOC: %.1f эквивалента полного заряда",
         pct,mv/1000,(mv%1000)/10,mode,crate,
         st.minMv/1000,(st.minMv%1000)/10,st.maxMv/1000,(st.maxMv%1000)/10,
-        (unsigned long)st.sessions,totalDischarge,
-        st.sessionActive?activeD:"нет",st.sessionStartPct,st.sessionEndPct,st.sessionMinMv,st.sessionMaxMv,
-        lastD,st.lastSessionStartPct,st.lastSessionEndPct,st.lastSessionIncomplete?" · прервано":"",
-        lastDStart,lastDEnd,
-        observedD>0.0f?"есть": "недостаточно данных",estimate,
-        (unsigned long)st.chargeSessions,totalCharge,
-        st.chargeSessionActive?activeC:"нет",st.chargeSessionStartPct,st.chargeSessionEndPct,
-        st.chargeSessionMinMv,st.chargeSessionMaxMv,
-        lastC,st.lastChargeSessionStartPct,st.lastChargeSessionEndPct,
-        st.lastChargeSessionIncomplete?" · прервано":"",lastCStart,lastCEnd,
-        observedC>0.0f?"есть":"недостаточно данных",chargeEstimate,
+        (unsigned long)st.sessions,totalDischarge,currentD,lastDInfo,lastDStart,lastDEnd,dRate,estimate,
+        (unsigned long)st.chargeSessions,totalCharge,currentC,lastCInfo,lastCStart,lastCEnd,cRate,chargeEstimate,
         (double)st.cyclesDeci()/10.0);
-    // Display observed rates separately from CRATE; avoid inventing a numeric
-    // value when the sample history has not yet established a stable trend.
-    if (strcmp(lv_label_get_text(setBattInfo),text)!=0)
+    if(strcmp(lv_label_get_text(setBattInfo),text)!=0)
         lv_label_set_text(setBattInfo,text);
 }
 
