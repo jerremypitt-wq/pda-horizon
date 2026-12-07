@@ -90,10 +90,14 @@ def main(argv=None, root=None):
     elif args.panel:
         panels = [args.panel]
     elif args.env:
-        panels = [hzbuild.panel_of_env(args.env) or "70"]
+        panel = hzbuild.panel_of_env(args.env)
+        if panel is None:
+            print(f"ОШИБКА: неизвестный профиль платы для env {args.env}")
+            return 1
+        panels = [panel]
     else:
-        env = os.environ.get("GERMES_ENV") or hzbuild.ENV
-        panels = [hzbuild.panel_of_env(env) or "70"]
+        print("ОШИБКА: укажи --panel, --env или --all. Автоматического выбора панели нет.")
+        return 1
 
     if len(panels) > 1 and args.out:
         print("ОШИБКА: --out с --all несовместим (у каждого пакета своё имя)")
