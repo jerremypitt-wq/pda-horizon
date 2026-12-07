@@ -10,16 +10,16 @@ import threading
 import time
 from typing import Any
 
-from protocol import (
-    Command,
-    Frame,
-    FrameKind,
-    FrameParser,
-    PROTOCOL_VERSION,
-    decode_json,
-    encode_frame,
-    encode_json,
-)
+try:  # package import (python -m tools.service_tool...) or test discovery
+    from .protocol import (
+        Command, Frame, FrameKind, FrameParser, PROTOCOL_VERSION,
+        decode_json, encode_frame, encode_json,
+    )
+except ImportError:  # direct script / unittest discover -s tools/service_tool/tests
+    from protocol import (
+        Command, Frame, FrameKind, FrameParser, PROTOCOL_VERSION,
+        decode_json, encode_frame, encode_json,
+    )
 
 
 class ServiceError(RuntimeError):
