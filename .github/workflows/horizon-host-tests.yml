@@ -2,11 +2,20 @@ name: Horizon Host Tests
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, feature/unified-os-service-tool]
     paths:
       - src/horizon/**
+      - src/common/**
+      - src/germes/**
+      - variants/**
+      - fw/**
       - tools/tests/**
+      - tools/build/**
+      - tools/flasher_hermes/**
+      - tools/service_tool/**
       - .github/workflows/horizon-host-tests.yml
+      - build.bat
+      - package.bat
   workflow_dispatch:
 
 jobs:
@@ -23,3 +32,18 @@ jobs:
         run: python -m pip install -r tools/flasher/requirements.txt
       - name: Run Horizon RTC and MAX17048 host tests
         run: python tools/tests/run_horizon_core.py
+
+  unified-host:
+    if: github.ref == 'refs/heads/feature/unified-os-service-tool'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install host compiler
+        run: sudo apt-get update && sudo apt-get install -y g++
+      - name: Install Python test dependencies
+        run: python -m pip install -r tools/flasher/requirements.txt
+      - name: Run unified host regression suite
+        run: python tools/tests/run_all.py
