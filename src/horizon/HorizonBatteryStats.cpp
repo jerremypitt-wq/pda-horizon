@@ -259,6 +259,7 @@ bool HzBatteryStats::observe(const HzBatteryState &b,uint32_t nowMs,uint32_t epo
         }
         phase=0;
         lastValid=false;
+        if (sessionActive || chargeSessionActive) changed=true;
         dirty|=changed;
         return false;
     }
@@ -296,14 +297,20 @@ bool HzBatteryStats::observe(const HzBatteryState &b,uint32_t nowMs,uint32_t epo
         if (epoch) sessionEndEpoch=epoch;
     } else {
         if (sessionActive) {
+            if (sessionEndPct!=b.percent) changed=true;
             sessionEndPct=b.percent;
+            const int oldLo=sessionMinMv, oldHi=sessionMaxMv;
             updateRange(b.battMv,sessionMinMv,sessionMaxMv);
-            if (epoch) sessionEndEpoch=epoch;
+            changed|=oldLo!=sessionMinMv||oldHi!=sessionMaxMv;
+            if (epoch && epoch!=sessionEndEpoch) { sessionEndEpoch=epoch; changed=true; }
         }
         if (chargeSessionActive) {
+            if (chargeSessionEndPct!=b.percent) changed=true;
             chargeSessionEndPct=b.percent;
+            const int oldLo=chargeSessionMinMv, oldHi=chargeSessionMaxMv;
             updateRange(b.battMv,chargeSessionMinMv,chargeSessionMaxMv);
-            if (epoch) chargeSessionEndEpoch=epoch;
+            changed|=oldLo!=chargeSessionMinMv||oldHi!=chargeSessionMaxMv;
+            if (epoch && epoch!=chargeSessionEndEpoch) { chargeSessionEndEpoch=epoch; changed=true; }
         }
     }
 
@@ -324,7 +331,7 @@ bool HzBatteryStats::observe(const HzBatteryState &b,uint32_t nowMs,uint32_t epo
     lastValid=true;
     phase=next;
     dirty|=changed;
-    return transition||changed;
+    return transition;
 }
 
 float HzBatteryStats::observedDischargePercentPerHour(void) const
