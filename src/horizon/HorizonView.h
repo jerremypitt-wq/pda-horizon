@@ -30,7 +30,6 @@ class HorizonUI;
 extern volatile uint32_t hzUartRxBytes;  // сырых байт с провода
 extern volatile uint32_t hzUartRxFrames; // валидных кадров FromRadio
 
-class HzController;
 class HorizonView : public MeshtasticView
 {
   public:
@@ -168,12 +167,11 @@ class HorizonView : public MeshtasticView
     ViewController *getController(void) { return controller; }
     HorizonUI *getUI(void) { return ui; }
 
-    // Текущее время идёт по millis() между записями; при старте опираемся
-    // на BM8563, если он присутствует и не сообщает о потере резервного питания.
+    // BM8563 с резервной батарейкой CR1220 — единственный источник времени
+    // между включениями. Без валидного RTC время считается неустановленным.
     uint32_t getActTime(void) const;
-    bool timeUncertain(void) const { return timeStale; } // время стоит со выключения, сеть ещё не уточнила
-    void persistTime(void);             // сохранить actTime в /horizon.time (если валидно)
-    void setManualTime(uint32_t epoch); // ручная установка времени из настроек
+    bool timeUncertain(void) const { return actTime <= 1000000; }
+    bool setManualTime(uint32_t epoch); // записать в BM8563 и проверить чтением
     // Жив ли радиомодуль: открытого UART мало (Serial-клиент считает себя
     // подключённым сразу после init), доказательство - пришедший my_info.
     // Без этого индикатор MESH врёт при мёртвой линии панель-радио.
@@ -240,7 +238,6 @@ class HorizonView : public MeshtasticView
     void mapDeletePoint(const char *id);    // стереть локально + разослать (shared)
     bool mapResetPoints(void); // очистить все локальные точки, вернуть исходные, без эфира
     void sendDirectMessage(uint32_t peer, const char *text);
-    void broadcastTimeSync(void); // Мастер: разослать время сети (PRIVATE_APP)
     void applyOwnerFromDossier(void);
     // simpleKey: 0=без ключа, 1=default, 2..11=simple1..10, 0xFF=не менять
     void applyChannelSettings(uint8_t idx, const char *name, uint8_t simpleKey);
@@ -277,10 +274,10 @@ class HorizonView : public MeshtasticView
     bool gotLoRa = false;
     bool gotDevice = false;
 
-    uint32_t actTime = 0;   // последняя известная метка (epoch, UTC)
-    uint32_t actTimeMs = 0; // millis() в момент установки метки
-    bool timeStale = false; // восстановлено из файла: простой при выключении неизвестен
-    void setActTime(uint32_t t); // обновить метку (штампует и millis)
+    uint32_t actTime = 0;   // последняя метка из BM8563 или ручной установки (UTC)
+    uint32_t actTimeMs = 0; // millis() в момент чтения/установки RTC
+    uint32_t bootMs = 0;    // таймер запуска, не зависит от системных часов
+    void setActTime(uint32_t t); // обновить программный ход часов от RTC
     bool connected = false;
     bool buzzerSilenced = false; // прошивочный зуммер уже гасили в этой загрузке
     bool ownerPushed = false;    // владельца уже толкали в радио в этой загрузке
@@ -291,7 +288,6 @@ class HorizonView : public MeshtasticView
     uint32_t lastBatterySaveMs = 0;
     uint32_t lastBatteryMs = 0;
     bool batteryProbed = false;
-    time_t bootTime = 0;
 
     bool nodesDirty = false;
     bool msgsDirty = false;
@@ -339,8 +335,6 @@ class HorizonView : public MeshtasticView
     void handlePoiBeacon(uint32_t from, uint32_t to, uint8_t ch, const char *msg, bool canNotify);
     void handlePoiDelete(uint32_t from, uint32_t to, const char *msg, bool canNotify);
     void purgePoiRx(uint32_t now); // выкинуть несобранные старше таймаута
-    bool handleTimeSync(const meshtastic_MeshPacket &p); // PRIVATE_APP HZT1, true = съеден
-    HzController *hzController(void); // controller - всегда HzController (см. ctor)
     uint32_t lastMsgRewriteMs = 0; // троттлинг перезаписи лога после ACK
     uint32_t lastBeaconMs = 0; // rate-limit маяков
     uint32_t lastPeriodicBeaconMs = 0; // переозвучка досье раз в 15 минут
