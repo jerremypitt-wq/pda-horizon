@@ -39,9 +39,6 @@ class HorizonConfig
     // MAX17048 её не использует и в интерфейсе она больше не показывается.
     uint16_t vbatScale = 1000;
 
-    // --- Время (персист между перезагрузками, отдельный файл /horizon.time) ---
-    uint32_t savedEpoch = 0; // последний известный epoch (UTC)
-    uint32_t savedMs = 0;    // millis() в момент записи savedEpoch
 
     // --- Досье персонажа ---
     char charName[40] = "Сталкер";
@@ -65,8 +62,6 @@ class HorizonConfig
 
     void load(void);
     void save(void) const;
-    void loadTime(void);  // прочитать /horizon.time в savedEpoch/savedMs
-    void saveTime(uint32_t epoch, uint32_t ms) const; // записать /horizon.time
     void resetToDefaults(void);
 
     bool checkPin(const char *pin) const;
