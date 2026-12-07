@@ -1470,39 +1470,70 @@ void HorizonUI::refreshBatteryInfo(void)
 {
     if (!setBattInfo || !lv_obj_is_valid(setBattInfo))
         return;
-    char text[560];
-    const HzBatteryStats &stats = view->batteryStats();
-    char present[120];
-    if (view->batteryFound()) {
-        int mv = view->batteryMv();
-        if (view->batteryRateValid()) {
-            int rate = view->batteryRateMilliPctHour();
-            int mag = rate < 0 ? -rate : rate;
-            snprintf(present, sizeof(present), "%d%% · %d.%02d В · %c%d.%d%%/ч",
-                     view->myBattery(), mv / 1000, (mv % 1000) / 10,
-                     rate < 0 ? '-' : '+', mag / 1000, (mag % 1000) / 100);
-        } else {
-            snprintf(present, sizeof(present), "%d%% · %d.%02d В · темп неизвестен",
-                     view->myBattery(), mv / 1000, (mv % 1000) / 10);
-        }
-    } else {
-        snprintf(present, sizeof(present), "MAX17048 не найден. Проверьте J13.");
+
+    if (!view->batteryFound()) {
+        lv_label_set_text(setBattInfo,
+                          "MAX17048 не обнаружен. Проверьте J13, питание и I2C.");
+        return;
     }
-    char voltage[96];
-    if (stats.minMv)
-        snprintf(voltage, sizeof(voltage), "Мин %d.%02d В · макс %d.%02d В",
-                 stats.minMv / 1000, (stats.minMv % 1000) / 10,
-                 stats.maxMv / 1000, (stats.maxMv % 1000) / 10);
+
+    const HzBatteryStats &stats = view->batteryStats();
+    const int pct = view->myBattery();
+    const int mv = view->batteryMv();
+    if (pct < 0 || mv < 0) {
+        lv_label_set_text(setBattInfo,
+                          "MAX17048 обнаружен, но SOC/напряжение сейчас недоступны. Проверьте соединение J13.");
+        return;
+    }
+
+    const int remaining = stats.remainingMinutes(
+        pct, view->batteryRateValid(), view->batteryRatePercentPerHour());
+
+    char session[24], last[24], estimate[32], lastInfo[96];
+    auto duration = [](uint32_t sec, char *out, size_t cap) {
+        snprintf(out, cap, "%lu ч %02lu мин",
+                 (unsigned long)(sec / 3600),
+                 (unsigned long)((sec % 3600) / 60));
+    };
+    duration(stats.sessionSeconds, session, sizeof(session));
+    duration(stats.lastSessionSeconds, last, sizeof(last));
+
+    if (stats.sessions) {
+        snprintf(lastInfo, sizeof(lastInfo), "Последний разряд: %s · %d%% → %d%%%s",
+                 last, stats.lastSessionStartPct, stats.lastSessionEndPct,
+                 stats.lastSessionIncomplete ? " · прерван" : "");
+    } else {
+        snprintf(lastInfo, sizeof(lastInfo), "Завершённых сессий пока нет");
+    }
+
+    if (remaining >= 0)
+        snprintf(estimate, sizeof(estimate), "%d ч %02d мин", remaining / 60, remaining % 60);
     else
-        snprintf(voltage, sizeof(voltage), "Мин/макс напряжение: нет замеров");
-    snprintf(text, sizeof(text),
-             "%s\nЗарядок: %lu · Разрядок: %lu\nВремя: заряд %lu ч %lu мин · разряд %lu ч %lu мин\n"
-             "%s\nНабрано: %lu.%02lu экв. цикла*",
-             present, (unsigned long)stats.chargeStarts, (unsigned long)stats.dischargeStarts,
-             (unsigned long)(stats.chargeSeconds / 3600), (unsigned long)(stats.chargeSeconds / 60 % 60),
-             (unsigned long)(stats.dischargeSeconds / 3600), (unsigned long)(stats.dischargeSeconds / 60 % 60),
-             voltage, (unsigned long)(stats.charged256 / 25600),
-             (unsigned long)((stats.charged256 % 25600) * 100 / 25600));
+        snprintf(estimate, sizeof(estimate), "пока недостаточно данных");
+
+    char text[320];
+    if (stats.sessionActive) {
+        snprintf(text, sizeof(text),
+                 "MAX17048 · J13\nЗаряд: %d%% · %d.%02d В\nРабота от батареи: %s\n"
+                 "Осталось до 10%%: %s\nСессия: %d%% → %d%% · %d–%d мВ\n"
+                 "Всего разрядов: %lu ч %02lu мин",
+                 pct, mv / 1000, (mv % 1000) / 10, session, estimate,
+                 stats.sessionStartPct, stats.sessionEndPct,
+                 stats.sessionMinMv, stats.sessionMaxMv,
+                 (unsigned long)(stats.dischargeSeconds / 3600),
+                 (unsigned long)((stats.dischargeSeconds % 3600) / 60));
+    } else {
+        snprintf(text, sizeof(text),
+                 "MAX17048 · J13\nЗаряд: %d%% · %d.%02d В\n"
+                 "Работа от батареи: ожидание подтверждения разряда\n"
+                 "Прогноз до 10%%: %s\n%s\n"
+                 "Сессий: %lu · всего разряд: %lu ч %02lu мин",
+                 pct, mv / 1000, (mv % 1000) / 10, estimate, lastInfo,
+                 (unsigned long)stats.sessions,
+                 (unsigned long)(stats.dischargeSeconds / 3600),
+                 (unsigned long)((stats.dischargeSeconds % 3600) / 60));
+    }
+
     if (strcmp(lv_label_get_text(setBattInfo), text) != 0)
         lv_label_set_text(setBattInfo, text);
 }
@@ -1530,7 +1561,7 @@ void HorizonUI::buildSetBattery(void)
     refreshBatteryInfo();
 
     lv_obj_t *hint = lv_label_create(body);
-    lv_label_set_text(hint, "*Оценка по наблюдаемому приросту %. Не реальный счётчик циклов: MAX17048 не измеряет ток и мА·ч. Во время выключения ПДА время не учитывается; данные сохраняются раз в 10 минут.");
+    lv_label_set_text(hint, "Прогноз строится по CRATE и наблюдаемому расходу SOC до 10% заряда. Он уточняется по мере работы. После перезапуска время выключения не прибавляется; статистика сохраняется в LittleFS.");
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, HorizonTheme::fontSmall(), LV_PART_MAIN);

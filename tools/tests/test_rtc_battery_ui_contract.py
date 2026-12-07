@@ -35,7 +35,8 @@ def main():
     assert 'HZBAT2 ' in stats and "finishSession(true)" in stats
     assert "remainingMinutes" in stats and "sessionSeconds >= 300" in stats
     assert "batteryRatePercentPerHour" in view_h
-    assert "Осталось:" in setup and "Сессий разряда:" in setup
+    assert "Осталось до 10%%:" in setup and "Сессий:" in setup
+    assert "Последний разряд:" in setup and "прерван" in setup
     assert "rtcPresent()" in setup and "rtcVoltageLow()" in setup
 
     # Keep Horizon's established over-the-air clock packet unchanged.
