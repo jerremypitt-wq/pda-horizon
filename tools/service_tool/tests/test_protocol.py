@@ -18,7 +18,7 @@ class FrameCodecTests(unittest.TestCase):
             kind=FrameKind.REQUEST,
             command=Command.OTA_DATA,
             sequence=0x12345678,
-            payload=b"\\x00\\x01firmware\\xff",
+            payload=b"\x00\x01firmware\xff",
         )
         self.assertEqual(FrameParser().feed(encode_frame(original)), [original])
 
