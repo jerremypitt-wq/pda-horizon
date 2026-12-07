@@ -496,7 +496,8 @@ def main(argv=None, root=None):
             raise Fail(f"Не удалось определить панель по PlatformIO env: {args.env}")
         panels = [panel]
     else:
-        raise Fail("Не указан профиль платы. Используй --panel 35/50/70, --env, --choose или --all; автоматического выбора по умолчанию нет.")
+        print("ОШИБКА: не указан профиль платы. Используй --panel 35/50/70, --env, --choose или --all; автоматического выбора по умолчанию нет.")
+        return 1
 
     root = root or root_of_repo()
     print(f"Корень репозитория: {root}")
