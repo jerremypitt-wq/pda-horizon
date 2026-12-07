@@ -6,16 +6,16 @@ from tools.build.target_matrix import resolve_target, supported_targets
 class BuildTargetMatrixTests(unittest.TestCase):
     def test_horizon_35_target(self):
         target = resolve_target("horizon", "35")
-        self.assertEqual(target.meshtastic_env, "elecrow-adv-35-tft")
+        self.assertEqual(target.pio_env, "elecrow-adv-35-tft")
         self.assertEqual(target.overlay, "fw/overlay.py")
         self.assertEqual(target.workspace, "firmware-hz-horizon")
 
     def test_hermes_targets_cover_all_current_panels(self):
         targets = {target.panel: target for target in supported_targets() if target.os_id == "hermes"}
         self.assertEqual(set(targets), {"35", "50", "70"})
-        self.assertEqual(targets["35"].meshtastic_env, "elecrow-adv-35-germes")
-        self.assertEqual(targets["50"].meshtastic_env, "elecrow-adv-50-germes")
-        self.assertEqual(targets["70"].meshtastic_env, "elecrow-adv-70-germes")
+        self.assertEqual(targets["35"].pio_env, "elecrow-adv-35-germes")
+        self.assertEqual(targets["50"].pio_env, "elecrow-adv-50-germes")
+        self.assertEqual(targets["70"].pio_env, "elecrow-adv-70-germes")
 
     def test_workspace_isolated_by_os_profile(self):
         horizon = resolve_target("horizon", "35")
