@@ -22,7 +22,7 @@ bool validCounter(unsigned long value) { return value <= (unsigned long)UINT32_M
 uint32_t satAdd(uint32_t a, uint32_t b) { return b > UINT32_MAX - a ? UINT32_MAX : a + b; }
 bool validPct(int value) { return value >= -1 && value <= 100; }
 bool validMv(int value) { return value >= 0 && value <= 4500; }
-bool validEpoch(unsigned long value) { return value == 0 || (value >= 1704067200UL && value <= 4102444799UL); }
+bool validEpoch(unsigned long value) { return value == 0 || (value >= 946684800UL && value <= 4102444799UL); }
 
 void updateRange(int mv, int &lo, int &hi)
 {
