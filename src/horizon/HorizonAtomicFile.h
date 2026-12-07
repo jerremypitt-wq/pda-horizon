@@ -23,11 +23,11 @@ inline bool recover(fs::FS &fs, const char *path)
     const std::string tmp = sidePath(path, ".tmp");
     const std::string bak = sidePath(path, ".bak");
     bool ok = true;
-    if (!fs.exists(path) && fs.exists(bak))
+    if (!fs.exists(path) && fs.exists(bak.c_str()))
         ok = fs.rename(bak.c_str(), path);
     if (fs.exists(path) && fs.exists(bak))
         fs.remove(bak.c_str());
-    if (fs.exists(tmp))
+    if (fs.exists(tmp.c_str()))
         fs.remove(tmp.c_str());
     return ok;
 }

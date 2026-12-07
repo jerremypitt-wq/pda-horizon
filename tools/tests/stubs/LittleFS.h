@@ -54,7 +54,6 @@ struct FS {
         return it == files.end() ? File{} : File{&it->second, 0};
     }
     bool exists(const char *name) const { return files.find(name) != files.end(); }
-    bool exists(const std::string &name) const { return files.find(name) != files.end(); }
     bool remove(const char *name) { return files.erase(name) != 0; }
     bool rename(const char *from, const char *to)
     {

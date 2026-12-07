@@ -119,6 +119,16 @@ int main()
     assert(voltageOnly.remainingMinutes(-1, false, 0.0f) == -1);
     assert(voltageOnly.remainingMinutes(9, false, 0.0f) == 0);
 
+    // Atomic-file recovery restores the backup when a reset interrupts
+    // the rename between moving the old file aside and promoting the temp.
+    LittleFS.files.erase("/horizon.battery");
+    LittleFS.files["/horizon.battery.bak"] = "HZBAT1 7 6 300 240 1024 3200 4200\\n";
+    HzBatteryStats recovered;
+    recovered.load();
+    assert(recovered.chargeStarts == 7 && recovered.dischargeStarts == 6);
+    assert(recovered.chargeSeconds == 300 && recovered.dischargeSeconds == 240);
+    assert(LittleFS.files.find("/horizon.battery.bak") == LittleFS.files.end());
+
     LittleFS.files["/horizon.battery"] = "broken";
     HzBatteryStats corrupt;
     corrupt.load();
