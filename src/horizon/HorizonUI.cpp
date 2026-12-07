@@ -160,8 +160,13 @@ void HorizonUI::refreshStatus(void)
         return;
     char buf[48];
     // время
-    fmtTime(view->getActTime(), buf, sizeof(buf));
-    lv_label_set_text_fmt(stTime, "%s %s", kGlyphClock, buf);
+    const uint32_t currentEpoch = view->getActTime();
+    if (currentEpoch > 1000000) {
+        fmtTime(currentEpoch, buf, sizeof(buf));
+        lv_label_set_text_fmt(stTime, "%s %s", kGlyphClock, buf);
+    } else {
+        lv_label_set_text_fmt(stTime, "%s --:--", kGlyphClock);
+    }
     // онлайн
     lv_label_set_text_fmt(stOnline, isPortrait() ? "Сеть:%u" : "В сети: %u",
                           (unsigned)view->onlineCount());
@@ -1435,9 +1440,14 @@ void HorizonUI::tick(void)
         view->pollTools(now);
         refreshTools();
         if (current == Screen::SET_TIME && timeCur && lv_obj_is_valid(timeCur)) {
-            char tb[16];
-            fmtTime(view->getActTime(), tb, sizeof(tb));
-            lv_label_set_text_fmt(timeCur, "Сейчас: %s", tb);
+            const uint32_t epoch = view->getActTime();
+            if (epoch > 1000000) {
+                char tb[16];
+                fmtTime(epoch, tb, sizeof(tb));
+                lv_label_set_text_fmt(timeCur, "Сейчас: %s", tb);
+            } else {
+                lv_label_set_text(timeCur, "Сейчас: не установлено");
+            }
         }
         if (view->takeMsgsDirty()) {
             if (current == Screen::OPENCHATS) {
