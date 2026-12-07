@@ -491,9 +491,12 @@ def main(argv=None, root=None):
     elif args.panel:
         panels = [args.panel]
     elif args.env:
-        panels = [panel_of_env(args.env) or "70"]
+        panel = panel_of_env(args.env)
+        if panel is None:
+            raise Fail(f"Не удалось определить панель по PlatformIO env: {args.env}")
+        panels = [panel]
     else:
-        panels = [panel_of_env(ENV) or "70"]
+        raise Fail("Не указан профиль платы. Используй --panel 35/50/70, --env, --choose или --all; автоматического выбора по умолчанию нет.")
 
     root = root or root_of_repo()
     print(f"Корень репозитория: {root}")
@@ -530,7 +533,7 @@ def main(argv=None, root=None):
     if not args.package:
         manual_args = " ".join(package_args)
         print(f"Шаг 2 (ZIP-пакет): package.bat {manual_args}")
-        print("  Либо запусти tools\\build\\package.py тем же Python с "
+        print("  Либо запусти tools\\build\\hermes_package.py тем же Python с "
               f"{manual_args}.")
         return 0
 
@@ -538,7 +541,7 @@ def main(argv=None, root=None):
     # Упаковываем каждую явно: package.py --all допускает пропущенные панели,
     # а здесь отсутствие любого из только что собранных образов - ошибка.
     for panel in panels:
-        command = [sys.executable, os.path.join(HERE, "package.py"),
+        command = [sys.executable, os.path.join(HERE, "hermes_package.py"),
                    "--panel", panel, "--unique"]
         if args.no_fs:
             command.append("--no-fs")
