@@ -118,16 +118,11 @@ int32_t timeDaysSinceEpoch(int year, int month, int day)
 
 // База для ручной установки времени: валидные часы ПДА, иначе сохранённые,
 // иначе дата сборки прошивки. Черновик степперов - из даты базы.
-char gTimeSyncConfirm[96]; // текст подтверждения рассылки (живёт вечно, askConfirm может держать указатель)
-
 uint32_t manualTimeBase(HorizonView *view)
 {
     uint32_t t = view->getActTime();
     if (t > 1000000)
         return t;
-    uint32_t s = HorizonConfig::instance().savedEpoch;
-    if (s > 1000000)
-        return s;
     return buildEpoch();
 }
 } // namespace
@@ -606,17 +601,6 @@ void HorizonUI::cbMasterRow(lv_event_t *e)
     case 3:
         self->buildSetPin();
         break;
-    case 4: {
-        // Рассылка времени мастером: подтверждение с датой/временем,
-        // отправка - в виде (там же проверки связи и часов).
-        uint32_t ep = self->view->getActTime();
-        char db[16], tb[16];
-        fmtDate(ep, db, sizeof(db));
-        fmtTime(ep, tb, sizeof(tb));
-        snprintf(gTimeSyncConfirm, sizeof(gTimeSyncConfirm), "Разослать %s %s всем устройствам?", db, tb);
-        self->askConfirm(gTimeSyncConfirm, "Отправить", [self]() { self->view->broadcastTimeSync(); });
-        break;
-    }
     case 5:
         // Сюда уже вошли по PIN - повтор не спрашиваем, у каждого
         // сброса своё подтверждение.
@@ -658,15 +642,14 @@ void HorizonUI::buildSetMaster(void)
         snprintf(vbsub, sizeof(vbsub), "%d.%02d В", view->batteryMv() / 1000, (view->batteryMv() % 1000) / 10);
     else
         strcpy(vbsub, "замер не найден");
-    MRow rows[6] = {
+    MRow rows[5] = {
         {"Каналы чатов", chsub, 0},
         {"Устройство (LoRa)", "Регион, пресет, роль, радиомолчание", 1},
         {"Батарея", vbsub, 6},
         {"Мастер-пароль", "Смена PIN", 3},
-        {"Синхронизация времени", "Разослать дату/время всем", 4},
         {"Сброс", "ПДА, NodeDB, заводской", 5},
     };
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 5; i++) {
         lv_obj_t *b = rowButton(body, rows[i].t, rows[i].s, rows[i].id);
         // rowButton вешает cbRow (работает только на экране SETTINGS) -
         // переназначить на обработчик раздела.
@@ -746,22 +729,16 @@ void HorizonUI::buildSetTime(void)
     char rtcHint[224];
     if (view->rtcPresent() && !view->rtcVoltageLow() && view->rtcTimeValid()) {
         snprintf(rtcHint, sizeof(rtcHint),
-                 "Аппаратные часы BM8563 сохраняют время, пока ПДА выключен. Время также уточняется по сети.");
+                 "Часы BM8563 идут от резервной батарейки CR1220 при выключенном ПДА. Сеть не меняет системное время.");
     } else if (view->rtcPresent() && view->rtcVoltageLow()) {
         snprintf(rtcHint, sizeof(rtcHint),
-                 "BM8563 найден, но сообщает VL=1: резервное питание часов потеряно. "
-                 "Установите время вручную или дождитесь синхронизации.");
+                 "BM8563 найден, но VL=1: резервное питание потеряно. Проверьте/установите CR1220, затем задайте время вручную.");
     } else if (view->rtcPresent()) {
         snprintf(rtcHint, sizeof(rtcHint),
-                 "BM8563 найден, но дата/время не проходят проверку. Установите время вручную или дождитесь сети.");
+                 "BM8563 найден, но дата/время повреждены. Установите часы вручную; запись будет проверена чтением.");
     } else {
         snprintf(rtcHint, sizeof(rtcHint),
-                 "BM8563 не обнаружен. Без RTC после долгого выключения время уточнит сеть.");
-    }
-    if (view->timeUncertain()) {
-        const size_t used = strlen(rtcHint);
-        if (used < sizeof(rtcHint))
-            snprintf(rtcHint + used, sizeof(rtcHint) - used, " Время пока помечено как неточное.");
+                 "BM8563 не обнаружен на общей I2C-шине. Автономных часов нет: проверьте шину/плату и подключение RTC.");
     }
     lv_label_set_text(hint, rtcHint);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
@@ -834,8 +811,12 @@ void HorizonUI::cbTimeApply(lv_event_t *e)
     HorizonUI *self = (HorizonUI *)lv_event_get_user_data(e);
     int32_t days = timeDaysSinceEpoch(self->timeY, self->timeMo, self->timeD);
     uint32_t epoch = (uint32_t)days * 86400 + (uint32_t)self->timeH * 3600 + (uint32_t)self->timeM * 60;
-    self->view->setManualTime(epoch);
-    self->toast("Дата и время установлены");
+    if (!self->view->setManualTime(epoch)) {
+        self->toast("Не удалось записать время в BM8563. Проверьте RTC и I2C.");
+        self->buildSetTime();
+        return;
+    }
+    self->toast("Часы BM8563 установлены и проверены");
     self->buildSetTime();
 }
 
