@@ -97,13 +97,37 @@ def run_child(os_id: str, panel: str | None, args) -> int:
         command.append("--all")
     else:
         command.extend(["--panel", panel])
-    if args.package:
-        command.append("--package")
     if args.no_fs:
         command.append("--no-fs")
     if args.game:
         command.extend(["--game", args.game])
-    return subprocess.run(command, cwd=ROOT, check=False).returncode
+    code = subprocess.run(command, cwd=ROOT, check=False).returncode
+    if code != 0 or not args.package:
+        return code
+
+    package_command = [
+        sys.executable, str(ROOT / "tools" / "build" / "hermes_package.py")
+    ]
+    if args.all:
+        package_command.append("--all")
+    else:
+        package_command.extend(["--panel", panel])
+    for option, value in (
+        ("--out", args.out), ("--name", args.name),
+        ("--flash-mode", args.flash_mode), ("--flash-freq", args.flash_freq),
+        ("--flash-size", args.flash_size), ("--boot-app0", args.boot_app0),
+    ):
+        if value:
+            package_command.extend([option, value])
+    if args.force:
+        package_command.append("--force")
+    if args.no_zip:
+        package_command.append("--no-zip")
+    if args.no_fs:
+        package_command.append("--no-fs")
+    if args.unique:
+        package_command.append("--unique")
+    return subprocess.run(package_command, cwd=ROOT, check=False).returncode
 
 
 def main(argv=None) -> int:
@@ -122,6 +146,7 @@ def main(argv=None) -> int:
     parser.add_argument("--boot-app0", default="")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--no-zip", action="store_true")
+    parser.add_argument("--unique", action="store_true", help="не перезаписывать пакет Hermes")
     args = parser.parse_args(argv)
 
     os_id = args.os_id or choose_os()
