@@ -16,8 +16,9 @@ class HorizonRtc
 
     // UTC epoch seconds. Zero means unavailable, invalid BCD/date, or VL=1.
     uint32_t getEpoch(void) const;
+    // Writes the hardware clock and verifies the value by reading it back.
+    // The RTC backup cell, not flash or mesh sync, keeps it running while off.
     bool setEpoch(uint32_t epoch);
-    void tick(uint32_t nowMs, uint32_t epoch, uint32_t periodMs = 15000);
 
   private:
     HorizonRtc() = default;
@@ -26,8 +27,6 @@ class HorizonRtc
 
     bool found = false;
     bool vl = false;
-    uint32_t lastWriteMs = 0;
-    uint32_t lastWritten = 0;
 
     HorizonRtc(const HorizonRtc &) = delete;
     HorizonRtc &operator=(const HorizonRtc &) = delete;
