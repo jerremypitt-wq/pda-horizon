@@ -21,6 +21,7 @@ bool matchingPins(void)
 
 bool ready(uint8_t address)
 {
+    (void)address; // Logging may compile out in release/host-test configurations.
     if (bound && matchingPins())
         return true;
     if (!bound)
