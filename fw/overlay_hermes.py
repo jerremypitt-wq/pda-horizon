@@ -12,7 +12,7 @@ TextMessageModule.cpp - БЕЗ правок platformio.ini и БЕЗ форка 
 
 Что копируется (подробности в fw/README.md):
  1. src/germes/*.h|*.cpp|*.c       -> <fw>/src/germes/
- 2. fw/vendor/**                     -> <fw>/src/germes/** (NodeStore, с подпапками)
+ 2. fw/vendor_germes/**                     -> <fw>/src/germes/** (NodeStore, с подпапками)
  3. variants/elecrow-adv-{35,50,70}/config.h -> <fw>/src/germes/config.h (класс панели)
  4. fw/germes_target_firmware.h      -> <fw>/src/germes/germes_target.h (вкус!)
  5. fw/tftSetup_germes.cpp          -> <fw>/src/graphics/tftSetup.cpp (бекап .stock)
@@ -58,12 +58,12 @@ GERMES_ENVS = {
     "70": "elecrow-adv-70-germes",
 }
 VARIANTS = {
-    "35": "elecrow-adv-35",
+    "35": "elecrow-adv-35-germes",
     "50": "elecrow-adv-50",
     "70": "elecrow-adv-70",
 }
-PANEL = "70"
-ENV = ENVS[PANEL]
+PANEL = None
+ENV = None
 
 
 def detect_panel(path):
@@ -1261,31 +1261,14 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="только показать действия")
     ap.add_argument("--force", action="store_true", help="игнорировать несовпадение пина device-ui")
     ap.add_argument("--no-bootpatch", action="store_true", help="не трогать libdeps (boot-заливка)")
-    ap.add_argument("--panel", choices=sorted(ENVS), default=None,
-                    help="какая панель: 35 (3.5\"), 50 (5.0\"), 70 (7.0\"). "
-                         "По умолчанию угадывается по env дерева сборки, иначе 70")
+    ap.add_argument("--panel", choices=sorted(ENVS), required=True,
+                    help="обязательный аппаратный профиль: 35, 50 или 70")
     ap.add_argument("--env", default="",
                     help="env Meshtastic, под которым собран/будет собран образ "
                          "(нужен для boot-патча; по умолчанию - из таблицы панели)")
     args = ap.parse_args()
     global ENV
     panel = args.panel
-    if not panel:
-        # Автоопределение: build.py собирает в .pio/build/<env>, и name env уже
-        # содержит диагональ. Это защита от «собрал 3.5", а config.h легла от
-        # 7.0"» - раньше оверлей по умолчанию всегда брал 70.
-        build_dir = os.path.join(os.path.abspath(args.fw), ".pio", "build")
-        if os.path.isdir(build_dir):
-            for name in sorted(os.listdir(build_dir)):
-                hit = detect_panel(name)
-                if hit:
-                    panel = hit
-                    print(f"Панель определена по каталогу сборки: {name} -> {hit}")
-                    break
-        if not panel:
-            panel = PANEL
-            print(f"Панель не определена (нет .pio/build) - беру {PANEL} "
-                  "(укажи --panel, если собираешь не 7.0\")")
     variant = VARIANTS[panel]
     ENV = args.env or ENVS[panel]
     ENVS[panel] = ENV
@@ -1418,7 +1401,7 @@ def main():
     total += copy_tree(os.path.join(REPO, "src", "germes"), germes_dst, args.dry_run,
                        exclude=("germes_target.h",))
     print("2) fw/vendor -> src/germes (NodeStore):")
-    total += copy_tree(os.path.join(REPO, "fw", "vendor"), germes_dst, args.dry_run)
+    total += copy_tree(os.path.join(REPO, "fw", "vendor_germes"), germes_dst, args.dry_run)
     print(f"3) config.h (класс панели из {variant}):")
     copy_if_changed(os.path.join(REPO, "variants", variant, "config.h"),
                     os.path.join(germes_dst, "config.h"), args.dry_run)
