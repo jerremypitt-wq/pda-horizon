@@ -36,10 +36,9 @@
 // получить неверную телеметрию hw_model. В прошивочном вкусе (оверлей)
 // профиль тоже приходит из -D.
 #if !defined(GERMES_PANEL_35) && !defined(GERMES_PANEL_50) && !defined(GERMES_PANEL_70)
-#define GERMES_PANEL_70
-#define GERMES_PANEL_DEFAULTED 1 // сборка без явного -D: сообщаем об этом в логе
+#error "Гермес: профиль платы не задан (GERMES_PANEL_35/50/70)"
 #endif
-#if (defined(GERMES_PANEL_35) + defined(GERMES_PANEL_50) + defined(GERMES_PANEL_70)) > 1
+#if (defined(GERMES_PANEL_35) + defined(GERMES_PANEL_50) + defined(GERMES_PANEL_70)) != 1
 #error "Гермес: выбери РОВНО одну панель (GERMES_PANEL_35/50/70)"
 #endif
 
