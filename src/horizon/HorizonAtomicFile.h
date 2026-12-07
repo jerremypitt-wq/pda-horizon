@@ -25,7 +25,7 @@ inline bool recover(fs::FS &fs, const char *path)
     bool ok = true;
     if (!fs.exists(path) && fs.exists(bak.c_str()))
         ok = fs.rename(bak.c_str(), path);
-    if (fs.exists(path) && fs.exists(bak))
+    if (fs.exists(path) && fs.exists(bak.c_str()))
         fs.remove(bak.c_str());
     if (fs.exists(tmp.c_str()))
         fs.remove(tmp.c_str());
