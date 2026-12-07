@@ -101,7 +101,8 @@ void HzBatteryStats::load(void)
     unsigned long dStartEpochIn=0, dEndEpochIn=0, lastDStartEpochIn=0, lastDEndEpochIn=0;
     unsigned long chargeSessionsIn=0, chargeSecsIn=0, lastChargeSecsIn=0;
     unsigned long cStartEpochIn=0, cEndEpochIn=0, lastCStartEpochIn=0, lastCEndEpochIn=0;
-    unsigned long cActiveIn=0, cIncompleteIn=0, lastCIncompleteIn=0;
+    unsigned long cActiveIn=0;
+    int lastCIncompleteIn=0;
     int dStartPct=-1, dEndPct=-1, dStartMv=0, dMinMv=0, dMaxMv=0, dActive=0;
     int lastDStartPct=-1, lastDEndPct=-1, lastDMinMv=0, lastDMaxMv=0, lastDIncomplete=0;
     int cStartPct=-1, cEndPct=-1, cStartMv=0, cMinMv=0, cMaxMv=0;
@@ -248,14 +249,20 @@ bool HzBatteryStats::observe(const HzBatteryState &b,uint32_t nowMs,uint32_t epo
 
     if (!b.rateValid) {
         if (sessionActive) {
+            if (sessionEndPct!=b.percent) changed=true;
             sessionEndPct=b.percent;
+            const int oldLo=sessionMinMv, oldHi=sessionMaxMv;
             updateRange(b.battMv,sessionMinMv,sessionMaxMv);
-            if (epoch) sessionEndEpoch=epoch;
+            changed|=oldLo!=sessionMinMv||oldHi!=sessionMaxMv;
+            if (epoch && epoch!=sessionEndEpoch) { sessionEndEpoch=epoch; changed=true; }
         }
         if (chargeSessionActive) {
+            if (chargeSessionEndPct!=b.percent) changed=true;
             chargeSessionEndPct=b.percent;
+            const int oldLo=chargeSessionMinMv, oldHi=chargeSessionMaxMv;
             updateRange(b.battMv,chargeSessionMinMv,chargeSessionMaxMv);
-            if (epoch) chargeSessionEndEpoch=epoch;
+            changed|=oldLo!=chargeSessionMinMv||oldHi!=chargeSessionMaxMv;
+            if (epoch && epoch!=chargeSessionEndEpoch) { chargeSessionEndEpoch=epoch; changed=true; }
         }
         phase=0;
         lastValid=false;
