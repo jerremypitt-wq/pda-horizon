@@ -23,7 +23,6 @@ static fs::FS &cfgFs = LittleFS;
 
 namespace {
 constexpr const char *kPath = "/horizon.cfg";
-constexpr const char *kTimePath = "/horizon.time";
 
 // Формат до 1.15.8: Сталкер, светлая, Долг, Свобода, Одиночки, Киберпанк.
 // theme2 хранит новый индекс; theme остаётся старым индексом для отката
@@ -309,37 +308,6 @@ void HorizonConfig::save(void) const
         return;
     }
     ILOG_INFO("Horizon: config saved");
-}
-
-void HorizonConfig::loadTime(void)
-{
-    savedEpoch = 0;
-    savedMs = 0;
-    hzfs::recover(cfgFs, kTimePath);
-    File f = cfgFs.open(kTimePath, "r");
-    if (!f)
-        return;
-    char line[48];
-    size_t n = f.readBytesUntil('\n', line, sizeof(line) - 1);
-    f.close();
-    line[n] = '\0';
-    unsigned long ep = 0, ms = 0;
-    if (sscanf(line, "%lu %lu", &ep, &ms) == 2 && ep > 1000000) {
-        savedEpoch = (uint32_t)ep;
-        savedMs = (uint32_t)ms;
-    }
-}
-
-void HorizonConfig::saveTime(uint32_t epoch, uint32_t ms) const
-{
-    if (epoch < 1000000)
-        return; // мусор не персистим
-    char line[48];
-    int n = snprintf(line, sizeof(line), "%lu %lu\n", (unsigned long)epoch, (unsigned long)ms);
-    if (n <= 0 || (size_t)n >= sizeof(line) ||
-        !hzfs::atomicReplace(cfgFs, kTimePath, (size_t)n,
-            [&line, n](File &f) { return f.write((const uint8_t *)line, (size_t)n) == (size_t)n; }))
-        ILOG_ERROR("Horizon: atomic time save failed");
 }
 
 bool HorizonConfig::checkPin(const char *pin) const
