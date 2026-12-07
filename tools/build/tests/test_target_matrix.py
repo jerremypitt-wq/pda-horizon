@@ -1,6 +1,6 @@
 import unittest
 
-from target_matrix import resolve_target, supported_targets
+from tools.build.target_matrix import resolve_target, supported_targets
 
 
 class BuildTargetMatrixTests(unittest.TestCase):
