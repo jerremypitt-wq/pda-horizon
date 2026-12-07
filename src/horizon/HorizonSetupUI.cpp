@@ -743,8 +743,27 @@ void HorizonUI::buildSetTime(void)
     lv_obj_add_event_cb(apply, cbTimeApply, LV_EVENT_CLICKED, this);
 
     lv_obj_t *hint = lv_label_create(body);
-    lv_label_set_text(hint, "Дата и время сохраняются и переживают перезагрузку; "
-                            "после долгого выключения их подправит сеть.");
+    char rtcHint[224];
+    if (view->rtcPresent() && !view->rtcVoltageLow() && view->rtcTimeValid()) {
+        snprintf(rtcHint, sizeof(rtcHint),
+                 "Аппаратные часы BM8563 сохраняют время, пока ПДА выключен. Время также уточняется по сети.");
+    } else if (view->rtcPresent() && view->rtcVoltageLow()) {
+        snprintf(rtcHint, sizeof(rtcHint),
+                 "BM8563 найден, но сообщает VL=1: резервное питание часов потеряно. "
+                 "Установите время вручную или дождитесь синхронизации.");
+    } else if (view->rtcPresent()) {
+        snprintf(rtcHint, sizeof(rtcHint),
+                 "BM8563 найден, но дата/время не проходят проверку. Установите время вручную или дождитесь сети.");
+    } else {
+        snprintf(rtcHint, sizeof(rtcHint),
+                 "BM8563 не обнаружен. Без RTC после долгого выключения время уточнит сеть.");
+    }
+    if (view->timeUncertain()) {
+        const size_t used = strlen(rtcHint);
+        if (used < sizeof(rtcHint))
+            snprintf(rtcHint + used, sizeof(rtcHint) - used, " Время пока помечено как неточное.");
+    }
+    lv_label_set_text(hint, rtcHint);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, HorizonTheme::fontSmall(), LV_PART_MAIN);

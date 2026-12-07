@@ -6,6 +6,8 @@
 #include "graphics/common/ViewController.h"
 #include "graphics/driver/DisplayDriver.h"
 #include "horizon/HorizonDisplay.h"
+#include "horizon/HorizonI2cBus.h"
+#include "horizon/HorizonRtc.h"
 #include "horizon/HorizonPoiPresentation.h"
 #include "horizon/HorizonSound.h"
 #include "horizon/HorizonStrings.h" // kFirmwareVersion в стартовый лог
@@ -157,24 +159,42 @@ void HorizonView::init(IClientBase *client)
         displaydriver->setScreenTimeout(HorizonConfig::instance().timeoutSec);
     }
     HorizonSound::instance().init();
-    // Время: восстановить сохранённое (перезагрузка без сети не должна
-    // ронять часы в нули). Mesh-синхронизация позже уточнит через updateTime.
+
+    // RTC BM8563 и MAX17048 делят ту же LGFX I2C1 шину, что и GT911.
+    // Сначала присоединяемся к существующему порту touch; отдельный Wire
+    // на GPIO15/16 запрещён, иначе ломаются тач и RTC.
+    const bool sharedI2cReady = HorizonI2cBus::begin();
+    if (sharedI2cReady) {
+        HorizonRtc::instance().begin();
+    } else {
+        ILOG_ERROR("Horizon: shared GT911/RTC/MAX I2C bus is unavailable");
+    }
+
+    // Сначала читаем сохранённое время как резерв. Валидный RTC имеет
+    // приоритет: он продолжал идти, пока ПДА был выключен.
     HorizonConfig::instance().loadTime();
+    bool restoredStoredTime = false;
     {
         HorizonConfig &tcfg = HorizonConfig::instance();
         if (tcfg.savedEpoch > 1000000) {
             uint32_t now = millis();
-            // Дельту засчитываем только вперёд и не больше 2 суток: после
-            // перезагрузки millis сбрасывается - тогда время просто «стоит».
             uint32_t dt = 0;
             if (now >= tcfg.savedMs && now - tcfg.savedMs < 172800000UL)
                 dt = (now - tcfg.savedMs) / 1000;
             setActTime(tcfg.savedEpoch + dt);
-            // Время «стоит» с момента выключения: без батарейки RTC узнать простой
-            // нельзя. Помечаем неточным - первое же время из сети (вперёд) уточнит.
             timeStale = true;
-            ILOG_INFO("Horizon: time restored %u (+%us) STALE", (unsigned)tcfg.savedEpoch, (unsigned)dt);
+            restoredStoredTime = true;
+            ILOG_INFO("Horizon: stored time restored %u (+%us) STALE",
+                      (unsigned)tcfg.savedEpoch, (unsigned)dt);
         }
+    }
+    const uint32_t rtcEpoch = HorizonRtc::instance().getEpoch();
+    if (rtcEpoch > 1000000) {
+        setActTime(rtcEpoch);
+        timeStale = false;
+        ILOG_INFO("Horizon: time restored from BM8563 RTC %u", (unsigned)rtcEpoch);
+    } else if (!restoredStoredTime && HorizonRtc::instance().voltageLow()) {
+        ILOG_INFO("Horizon: RTC time is invalid (VL=1); waiting for manual/network time");
     }
     // Свой номер - ещё до реставра истории: свои исходящие сразу лягут
     // по собеседникам, а не в «чат с собой» (0 на первом запуске - не беда,
@@ -188,7 +208,9 @@ void HorizonView::init(IClientBase *client)
         if (id != HorizonConfig::instance().meshNode && !contacts.find(id))
             contacts.remember(id, 0, nullptr, 0, 0); // избранное переживает молчание/ребут
     mapStore.loadAll();     // точки карты /hzmap
-    batStats.load();        // наблюдения батареи из отдельного файла, без форматирования ФС
+    batStats.load();        // наблюдения батареи, включая активную/последнюю сессию
+    if (batStats.dirty && batStats.save())
+        ILOG_INFO("Horizon: battery history migrated/recovered to HZBAT2");
 #ifdef HORIZON_PACKET_LINK
     const uint32_t hzDataReadyMs = millis();
 #endif
@@ -577,9 +599,17 @@ void HorizonView::updateLoRaConfig(const meshtastic_Config_LoRaConfig &cfg)
 
 void HorizonView::persistTime(void)
 {
-    uint32_t now = getActTime();
-    if (now > 1000000)
-        HorizonConfig::instance().saveTime(now, millis());
+    const uint32_t now = getActTime();
+    if (now <= 1000000)
+        return;
+
+    const uint32_t nowMs = millis();
+    HorizonConfig::instance().saveTime(now, nowMs);
+    // Не записываем в RTC восстановленное из файла приблизительное время:
+    // аппаратные часы обновляются только после ручной/сетевой коррекции
+    // или когда сами были доверенным источником при старте.
+    if (!timeStale)
+        HorizonRtc::instance().tick(nowMs, now);
 }
 
 void HorizonView::setManualTime(uint32_t epoch)
@@ -612,12 +642,11 @@ void HorizonView::updateTime(uint32_t timeVal)
     if (local > 1000000) {
         setActTime((uint32_t)local);
         timeStale = false;
+        persistTime();
     } else if (timeVal > getActTime()) {
         setActTime(timeVal);
-        if (timeStale) {
-            timeStale = false;
-            persistTime();
-        }
+        timeStale = false;
+        persistTime();
     }
 }
 

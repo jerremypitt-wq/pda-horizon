@@ -13,6 +13,7 @@
 #include "graphics/common/NodeStore.h"
 #include "horizon/HorizonBattery.h"
 #include "horizon/HorizonBatteryStats.h"
+#include "horizon/HorizonRtc.h"
 #include "horizon/HorizonConfig.h"
 #include "horizon/HorizonContacts.h"
 #include "horizon/HorizonGroupContacts.h"
@@ -167,8 +168,8 @@ class HorizonView : public MeshtasticView
     ViewController *getController(void) { return controller; }
     HorizonUI *getUI(void) { return ui; }
 
-    // Текущее время: между синхронизациями идёт по millis() от последней
-    // известной метки (RTC на плате нет - это стандартный подход для ESP32).
+    // Текущее время идёт по millis() между записями; при старте опираемся
+    // на BM8563, если он присутствует и не сообщает о потере резервного питания.
     uint32_t getActTime(void) const;
     bool timeUncertain(void) const { return timeStale; } // время стоит со выключения, сеть ещё не уточнила
     void persistTime(void);             // сохранить actTime в /horizon.time (если валидно)
@@ -182,11 +183,15 @@ class HorizonView : public MeshtasticView
     const char *resetReasonName(void) const;
     void pollBattery(uint32_t nowMs);             // MAX17048 на J13 (из task_handler)
     int batteryMv(void) const { return vbat.battMv; }
-    bool batteryFound(void) const { return vbat.found; }
+    bool batteryFound(void) const { return vbat.detected; }
     bool batteryCharging(void) const { return vbat.found && vbat.charging; }
     bool batteryRateValid(void) const { return vbat.found && vbat.rateValid; }
     int batteryRateMilliPctHour(void) const { return vbat.rateRaw * 208; } // CRATE: 0,208%/ч на единицу
+    float batteryRatePercentPerHour(void) const { return (float)vbat.rateRaw * 0.208f; }
     const HzBatteryStats &batteryStats(void) const { return batStats; }
+    bool rtcPresent(void) const { return HorizonRtc::instance().present(); }
+    bool rtcVoltageLow(void) const { return HorizonRtc::instance().voltageLow(); }
+    bool rtcTimeValid(void) const { return HorizonRtc::instance().getEpoch() > 1000000; }
 
     bool bootReady(void) const; // можно уходить с заставки
 

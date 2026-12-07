@@ -1,5 +1,5 @@
 #pragma once
-// Minimal LovyanGFX I2C surface used by the MAX17048 host test.
+// Minimal LovyanGFX I2C surface used by the shared-bus MAX17048 host test.
 #include <cstddef>
 #include <cstdint>
 
@@ -16,6 +16,9 @@ struct TransactionResult {
 };
 PinResult getPinSDA(int port);
 PinResult getPinSCL(int port);
+TransactionResult init(int port, int sda, int scl);
+TransactionResult transactionWrite(int port, int addr, const uint8_t *data,
+                                   uint8_t writeLen, uint32_t freq);
 TransactionResult transactionWriteRead(int port, int addr, const uint8_t *data,
                                         uint8_t writeLen, uint8_t *out,
                                         size_t readLen, uint32_t freq);

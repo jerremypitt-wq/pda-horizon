@@ -28,8 +28,8 @@ def main():
         out = run(folder, [sys.executable, "-m", "unittest", "discover", "-s", folder, "-q"])
         print("  " + next((line for line in out.splitlines() if line.startswith("Ran ")), ""))
     for name in ("test_group_contacts_ui_contract.py", "test_contacts_ui_contract.py",
-                 "test_security_ui_contract.py", "test_theme_contrast.py", "test_monospace_fonts.py",
-                 "test_firmware_changelog.py"):
+                 "test_security_ui_contract.py", "test_rtc_battery_ui_contract.py",
+                 "test_theme_contrast.py", "test_monospace_fonts.py", "test_firmware_changelog.py"):
         run(name, [sys.executable, str(HOST / name)])
 
     compiler = shutil.which("g++")
@@ -38,7 +38,8 @@ def main():
     cases = {
         "group_contacts": (),
         "contacts": ("HorizonContacts.cpp",),
-        "max17048": ("HorizonBattery.cpp",),
+        "max17048": ("HorizonI2cBus.cpp", "HorizonBattery.cpp"),
+        "horizon_rtc": ("HorizonRtc.cpp",),
         "poi_presentation": (),
         "security_battery_stats": ("HorizonBatteryStats.cpp",),
         "security_config": ("HorizonConfig.cpp", "HorizonStrings.cpp"),
@@ -46,7 +47,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="hz-host-tests-") as temp:
         for name, files in cases.items():
             binary = str(Path(temp) / name)
-            run(f"compile {name}", [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
+            extra = ["-DARDUINO_ARCH_ESP32"] if name == "max17048" else []
+            run(f"compile {name}", [compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror", *extra,
                                     "-I" + str(ROOT / "src"),
                                     "-I" + str(HOST / "stubs"),
                                     *(str(SOURCES / file) for file in files),
