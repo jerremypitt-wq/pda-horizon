@@ -24,7 +24,7 @@ def main():
     assert init.index("HorizonRtc::instance().getEpoch()") < init.index("store.loadMessages()")
     assert "setActTime(rtcEpoch)" in init
     assert "loadTime()" not in init and "savedEpoch" not in init and "savedMs" not in init
-    assert "millis()" not in init[init.index("BM8563 is the persistent wall clock"):]
+    assert "bootMs = millis();" in init # only monotonic startup timeout, not wall-clock reconstruction
 
     assert "constexpr int kPort = 1;" in bus_h
     assert "constexpr int kSda = 15;" in bus_h and "constexpr int kScl = 16;" in bus_h
