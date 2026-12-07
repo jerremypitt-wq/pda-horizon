@@ -3,8 +3,8 @@
 """ZIP-пакет прошивки в 1 команду (шаг 2 из 2, после build.py).
 
 Запуск из корня репозитория (каталог не важен):
-  py -3.13 tools\\build\\package.py
-  py -3.13 tools\\build\\package.py --out horizon-1.7.0-dio --flash-mode dio
+  py -3.13 tools\\build\\package.py --os horizon --panel 35
+  py -3.13 tools\\build\\package.py --os horizon --panel 35 --out horizon-1.7.0-dio --flash-mode dio
 или двойным кликом: package.bat
 
 Имя пакета по умолчанию - horizon-<версия из исходников>. Тонкая обёртка
