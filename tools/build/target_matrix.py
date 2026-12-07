@@ -15,7 +15,7 @@ class BuildTarget:
     os_id: str
     panel: str
     display_name: str
-    meshtastic_env: str
+    pio_env: str
     overlay: str
     workspace: str
     supported: bool = True
