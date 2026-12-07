@@ -285,9 +285,12 @@ bool HzBatteryStats::observe(const HzBatteryState &b,uint32_t nowMs,uint32_t epo
             if (chargeStarts!=UINT32_MAX) ++chargeStarts;
             changed=true;
         }
+        if (chargeSessionEndPct!=b.percent) changed=true;
         chargeSessionEndPct=b.percent;
+        const int oldLo=chargeSessionMinMv, oldHi=chargeSessionMaxMv;
         updateRange(b.battMv,chargeSessionMinMv,chargeSessionMaxMv);
-        if (epoch) chargeSessionEndEpoch=epoch;
+        changed|=oldLo!=chargeSessionMinMv||oldHi!=chargeSessionMaxMv;
+        if (epoch && epoch!=chargeSessionEndEpoch) { chargeSessionEndEpoch=epoch; changed=true; }
     } else if (next==-1) {
         if (chargeSessionActive) finishChargeSession(false);
         if (!sessionActive) {
@@ -299,9 +302,12 @@ bool HzBatteryStats::observe(const HzBatteryState &b,uint32_t nowMs,uint32_t epo
             if (dischargeStarts!=UINT32_MAX) ++dischargeStarts;
             changed=true;
         }
+        if (sessionEndPct!=b.percent) changed=true;
         sessionEndPct=b.percent;
+        const int oldLo=sessionMinMv, oldHi=sessionMaxMv;
         updateRange(b.battMv,sessionMinMv,sessionMaxMv);
-        if (epoch) sessionEndEpoch=epoch;
+        changed|=oldLo!=sessionMinMv||oldHi!=sessionMaxMv;
+        if (epoch && epoch!=sessionEndEpoch) { sessionEndEpoch=epoch; changed=true; }
     } else {
         if (sessionActive) {
             if (sessionEndPct!=b.percent) changed=true;
