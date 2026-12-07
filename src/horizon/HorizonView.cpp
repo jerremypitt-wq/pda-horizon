@@ -99,6 +99,7 @@ void HorizonView::init(IClientBase *client)
     bootMs = millis();
     actTime = 0;
     actTimeMs = bootMs;
+    lastRtcRefreshMs = bootMs;
 #if defined(HORIZON_PACKET_LINK) || defined(ARCH_ESP32) || defined(ARDUINO_ARCH_ESP32)
     lastResetReason = (int)esp_reset_reason();
 #endif
@@ -201,6 +202,13 @@ void HorizonView::task_handler(void)
     // только новым узлам - потерянный маяк = рассинхрон навсегда. Периодика
     // чинит несогласованность позывных в пределах 15 минут.
     uint32_t nowMs = millis();
+    // Refresh from the hardware clock every 30 seconds. This both corrects
+    // software-clock drift and avoids a 32-bit millis() wrap after ~49.7 days.
+    if ((uint32_t)(nowMs - lastRtcRefreshMs) >= 30000u) {
+        lastRtcRefreshMs = nowMs;
+        const uint32_t rtcEpoch = HorizonRtc::instance().getEpoch();
+        setActTime(rtcEpoch > 1000000 ? rtcEpoch : 0);
+    }
     // Saving a completed radio POI rewrites a CSV file. Coalesce packet bursts
     // and perform the flash operation from the regular UI/task loop instead
     // of inside the packet receive callback.
