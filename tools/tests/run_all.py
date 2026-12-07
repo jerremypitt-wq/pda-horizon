@@ -25,7 +25,7 @@ def main():
     # The legacy script-style checks are imported by unittest discovery and run
     # their assertions immediately; keep these two invocations explicit as well.
     for folder in ("tools/build/tests", "tools/flasher/tests", "tools/service_tool/tests"):
-        out = run(folder, [sys.executable, "-m", "unittest", "discover", "-s", folder, "-q"])
+        out = run(folder, [sys.executable, "-m", "unittest", "discover", "-s", folder, "-v"])
         print("  " + next((line for line in out.splitlines() if line.startswith("Ran ")), ""))
     for name in ("test_group_contacts_ui_contract.py", "test_contacts_ui_contract.py",
                  "test_security_ui_contract.py", "test_rtc_battery_ui_contract.py",
