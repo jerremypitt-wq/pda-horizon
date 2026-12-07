@@ -72,9 +72,12 @@ int main()
     assert(!restored.dirty && restored.sessions == 1 && !restored.sessionActive);
     assert(restored.chargeStarts == 2 && restored.dischargeStarts == 1);
     assert(restored.chargeSeconds == 30 && restored.dischargeSeconds == 300);
-    assert(restored.minMv == 3490 && restored.maxMv == 3550);
+    // Global max includes the later charging sample (3.60 V), while the
+    // completed discharge session must stop at its final discharge sample.
+    assert(restored.minMv == 3490 && restored.maxMv == 3600);
     assert(restored.charged256 == 256);
     assert(restored.lastSessionStartPct == 70 && restored.lastSessionEndPct == 69);
+    assert(restored.lastSessionMinMv == 3490 && restored.lastSessionMaxMv == 3500);
 
     // Loading legacy HZBAT1 preserves all cumulative data and upgrades on save.
     LittleFS.files["/horizon.battery"] = "HZBAT1 4 3 120 90 512 3300 4100\n";
