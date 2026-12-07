@@ -1,8 +1,8 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from client import ProtocolError, ServiceClient, ServiceError, ServiceTimeout
-from protocol import Command, Frame, FrameKind, FrameParser, decode_json, encode_frame, encode_json
+from tools.service_tool.client import ProtocolError, ServiceClient, ServiceError, ServiceTimeout
+from tools.service_tool.protocol import Command, Frame, FrameKind, FrameParser, decode_json, encode_frame, encode_json
 
 
 class FakeSerial:
