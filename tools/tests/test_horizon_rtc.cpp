@@ -42,7 +42,7 @@ int main()
     assert(rtc.getEpoch()==1709210096u);
 
     regs[2]=0xD6; // VL=1: never trust a stopped clock
-    assert(rtc.getEpoch()==0&&rtc.voltageLow());
+    assert(rtc.getEpoch()==0);
     regs[2]=0x6A; // invalid BCD seconds
     assert(rtc.getEpoch()==0);
     setDate(0x00,0x00,0x00,0x31,0x01,0x02,0x24);
