@@ -53,6 +53,8 @@ def main():
     assert "finishSession(true)" in stats and "finishChargeSession(true)" in stats
     assert "sessionStartEpoch" in stats and "lastChargeSessionStartEpoch" in stats
     assert "observedDischargePercentPerHour" in stats_h
+    assert "sessionActive && sessionSeconds>=300" in stats
+    assert "crate<=-0.83f" in setup and "crate>=0.83f" in setup
     assert "observedChargePercentPerHour" in stats_h
     assert "return transition;" in stats
     assert "observe(vbat, nowMs, wallEpoch)" in view
