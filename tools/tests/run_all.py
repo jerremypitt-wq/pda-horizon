@@ -15,7 +15,25 @@ def run(label, argv):
     result = subprocess.run(argv, cwd=ROOT, text=True, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, errors="replace")
     if result.returncode:
-        print(f"FAIL: {label}\n{result.stdout[-50000:]}", flush=True)
+        lines = result.stdout.splitlines()
+        # Verbose unittest names remain useful even if an assertion prints a
+        # multi-megabyte source string as its failure context.
+        failures = [
+            line for line in lines
+            if line.lstrip().startswith("test_")
+            and (" ... FAIL" in line or " ... ERROR" in line)
+        ]
+        summaries = [
+            line for line in lines
+            if line.strip().startswith(("Ran ", "FAILED ", "OK"))
+        ]
+        print(f"FAIL: {label}", flush=True)
+        for line in failures:
+            print("  " + line.strip(), flush=True)
+        for line in summaries:
+            print("  " + line.strip(), flush=True)
+        if not failures:
+            print(result.stdout[-12000:], flush=True)
         raise SystemExit(result.returncode)
     print(f"PASS: {label}", flush=True)
     return result.stdout
