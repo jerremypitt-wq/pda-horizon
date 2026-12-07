@@ -102,11 +102,13 @@ bool HorizonRtc::writeRegs(uint8_t reg, const uint8_t *buf, uint8_t len)
 
 bool HorizonRtc::begin(void)
 {
+    found = false;
+    vl = false;
     uint8_t ctrl[2] = {};
     if (!readRegs(kRegCtrl1, ctrl, sizeof(ctrl))) {
         found = false;
         vl = false;
-        ILOG_INFO("Horizon: RTC BM8563 not found at 0x%02X; using stored/network time", kAddr);
+        ILOG_INFO("Horizon: RTC BM8563 not found at 0x%02X", kAddr);
         return false;
     }
 
@@ -163,15 +165,18 @@ uint32_t HorizonRtc::getEpoch(void) const
 
 bool HorizonRtc::setEpoch(uint32_t epoch)
 {
-    if (!found || epoch == 0)
+    if (epoch <= 1000000)
         return false;
+    if (!found && !begin())
+        return false; // allow recovery if the shared bus/RTC appeared after boot
+
     int year, month, day, hour, minute, second;
     fromEpoch(epoch, year, month, day, hour, minute, second);
     if (year < 2000 || year > 2099)
         return false;
 
     uint8_t r[7];
-    r[0] = bin2bcd((uint8_t)second) & 0x7F;
+    r[0] = bin2bcd((uint8_t)second) & 0x7F; // writing seconds clears VL
     r[1] = bin2bcd((uint8_t)minute);
     r[2] = bin2bcd((uint8_t)hour);
     r[3] = bin2bcd((uint8_t)day);
@@ -182,24 +187,15 @@ bool HorizonRtc::setEpoch(uint32_t epoch)
         return false;
 
     vl = false;
-    lastWritten = epoch;
+    const uint32_t verified = getEpoch();
+    // The seconds register may tick between write and readback.
+    if (verified < epoch || verified - epoch > 2u) {
+        ILOG_ERROR("Horizon: RTC write verification failed (requested=%u read=%u)",
+                   (unsigned)epoch, (unsigned)verified);
+        return false;
+    }
+    ILOG_INFO("Horizon: BM8563 clock write verified (%u)", (unsigned)verified);
     return true;
-}
-
-void HorizonRtc::tick(uint32_t nowMs, uint32_t epoch, uint32_t periodMs)
-{
-    if (epoch <= 1000000)
-        return;
-    // The RTC may be plugged in after boot or the shared bus may recover.
-    // Retry detection whenever a trusted time is available.
-    if (!found && !begin())
-        return;
-    if (lastWritten != 0 && epoch == lastWritten)
-        return;
-    if (lastWriteMs != 0 && (uint32_t)(nowMs - lastWriteMs) < periodMs)
-        return;
-    if (setEpoch(epoch))
-        lastWriteMs = nowMs;
 }
 
 #endif // HORIZON_UI
