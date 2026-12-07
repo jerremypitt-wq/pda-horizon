@@ -1489,13 +1489,13 @@ void HorizonUI::refreshBatteryInfo(void)
     const float crate=view->batteryRatePercentPerHour();
     const bool rateValid=view->batteryRateValid();
     const char *mode=!rateValid?"CRATE недоступен":(crate>0.83f?"заряд":(crate<-0.83f?"разряд":"покой"));
-    const int remaining=st.remainingMinutes(pct,rateValid,crate);
+    const int remaining=(rateValid && crate<=-0.83f)
+        ? st.remainingMinutes(pct,true,crate) : -1;
     const float observedD=st.observedDischargePercentPerHour();
     const float observedC=st.observedChargePercentPerHour();
-    const float chargeRate=observedC>0.0f?observedC:crate;
     int toFull=-1;
-    if(pct<100&&chargeRate>0.5f&&chargeRate<=40.0f)
-        toFull=(int)(((100.0f-(float)pct)/chargeRate)*60.0f+0.5f);
+    if(rateValid && crate>=0.83f && pct<100 && crate<=40.0f)
+        toFull=(int)(((100.0f-(float)pct)/crate)*60.0f+0.5f);
     char estimate[40],chargeEstimate[40],dRate[32],cRate[32],currentD[96],currentC[96],lastDInfo[112],lastCInfo[112];
     if(remaining>=0) snprintf(estimate,sizeof(estimate),"%d ч %02d мин",remaining/60,remaining%60);
     else snprintf(estimate,sizeof(estimate),"недостаточно наблюдений");
