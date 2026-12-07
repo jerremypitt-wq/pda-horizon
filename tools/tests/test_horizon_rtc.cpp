@@ -56,12 +56,19 @@ int main()
     assert(rtc.setEpoch(target));
     assert(writes==before+1);
     assert(rtc.getEpoch()==target);
+    // Battery-backup failure is detected at read time, not only once at boot.
+    regs[2] |= 0x80;
+    assert(rtc.getEpoch()==0 && rtc.voltageLow());
+    assert(rtc.setEpoch(target + 60)); // explicit set clears VL
+    assert(!rtc.voltageLow());
     assert(!rtc.setEpoch(0));
     assert(!rtc.setEpoch(4102444800u)); // outside BM8563 2000..2099 range
 
     // A failed bus write must not be reported as a successful clock setting.
     connected=false;
-    assert(rtc.getEpoch()==0);
-    assert(!rtc.setEpoch(target+60));
+    assert(rtc.getEpoch()==0 && !rtc.present());
+    assert(!rtc.setEpoch(target+120));
+    connected=true;
+    assert(rtc.getEpoch()==target + 60); // auto-discover after bus recovery
     std::puts("BM8563 autonomous clock and readback verification: PASS");
 }
