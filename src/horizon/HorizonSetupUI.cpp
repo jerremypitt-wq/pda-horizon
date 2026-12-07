@@ -1453,70 +1453,95 @@ void HorizonUI::refreshBatteryInfo(void)
         return;
 
     if (!view->batteryFound()) {
-        lv_label_set_text(setBattInfo,
-                          "MAX17048 не обнаружен. Проверьте J13, питание и I2C.");
+        lv_label_set_text(setBattInfo, "MAX17048 не обнаружен. Проверьте питание модуля, J13 и общую I2C-шину.");
         return;
     }
 
-    const HzBatteryStats &stats = view->batteryStats();
+    const HzBatteryStats &st = view->batteryStats();
     const int pct = view->myBattery();
     const int mv = view->batteryMv();
     if (pct < 0 || mv < 0) {
-        lv_label_set_text(setBattInfo,
-                          "MAX17048 обнаружен, но SOC/напряжение сейчас недоступны. Проверьте соединение J13.");
+        lv_label_set_text(setBattInfo, "MAX17048 найден, но SOC/напряжение недоступны. Проверьте J13 и I2C.");
         return;
     }
 
-    const int remaining = stats.remainingMinutes(
-        pct, view->batteryRateValid(), view->batteryRatePercentPerHour());
-
-    char session[24], last[24], estimate[32], lastInfo[96];
-    auto duration = [](uint32_t sec, char *out, size_t cap) {
-        snprintf(out, cap, "%lu ч %02lu мин",
-                 (unsigned long)(sec / 3600),
-                 (unsigned long)((sec % 3600) / 60));
+    auto duration=[](uint32_t sec,char *out,size_t cap) {
+        snprintf(out,cap,"%lu ч %02lu мин",(unsigned long)(sec/3600),(unsigned long)((sec%3600)/60));
     };
-    duration(stats.sessionSeconds, session, sizeof(session));
-    duration(stats.lastSessionSeconds, last, sizeof(last));
+    auto stamp=[](uint32_t epoch,char *out,size_t cap) {
+        if (!epoch) { snprintf(out,cap,"нет RTC"); return; }
+        char date[16],time[16];
+        fmtDate(epoch,date,sizeof(date));
+        fmtTime(epoch,time,sizeof(time));
+        snprintf(out,cap,"%s %s",date,time);
+    };
+    char totalCharge[24],totalDischarge[24],activeD[24],activeC[24];
+    char lastD[24],lastC[24],lastDStart[32],lastDEnd[32],lastCStart[32],lastCEnd[32];
+    duration(st.chargeSeconds,totalCharge,sizeof(totalCharge));
+    duration(st.dischargeSeconds,totalDischarge,sizeof(totalDischarge));
+    duration(st.sessionSeconds,activeD,sizeof(activeD));
+    duration(st.chargeSessionSeconds,activeC,sizeof(activeC));
+    duration(st.lastSessionSeconds,lastD,sizeof(lastD));
+    duration(st.lastChargeSessionSeconds,lastC,sizeof(lastC));
+    stamp(st.lastSessionStartEpoch,lastDStart,sizeof(lastDStart));
+    stamp(st.lastSessionEndEpoch,lastDEnd,sizeof(lastDEnd));
+    stamp(st.lastChargeSessionStartEpoch,lastCStart,sizeof(lastCStart));
+    stamp(st.lastChargeSessionEndEpoch,lastCEnd,sizeof(lastCEnd));
 
-    if (stats.sessions) {
-        snprintf(lastInfo, sizeof(lastInfo), "Последний разряд: %s · %d%% → %d%%%s",
-                 last, stats.lastSessionStartPct, stats.lastSessionEndPct,
-                 stats.lastSessionIncomplete ? " · прерван" : "");
-    } else {
-        snprintf(lastInfo, sizeof(lastInfo), "Завершённых сессий пока нет");
-    }
+    const float crate=view->batteryRatePercentPerHour();
+    const bool rateValid=view->batteryRateValid();
+    const char *mode=!rateValid?"CRATE недоступен":(crate>0.83f?"заряд":(crate<-0.83f?"разряд":"покой"));
+    const int remaining=st.remainingMinutes(pct,rateValid,crate);
+    const float chargeRate=st.observedChargePercentPerHour()>0.0f?st.observedChargePercentPerHour():crate;
+    int toFull=-1;
+    if (pct<100&&chargeRate>0.5f&&chargeRate<=40.0f)
+        toFull=(int)(((100.0f-(float)pct)/chargeRate)*60.0f+0.5f);
 
-    if (remaining >= 0)
-        snprintf(estimate, sizeof(estimate), "%d ч %02d мин", remaining / 60, remaining % 60);
-    else
-        snprintf(estimate, sizeof(estimate), "пока недостаточно данных");
+    char estimate[48],chargeEstimate[48];
+    if (remaining>=0) snprintf(estimate,sizeof(estimate),"%d ч %02d мин",remaining/60,remaining%60);
+    else snprintf(estimate,sizeof(estimate),"недостаточно наблюдений");
+    if (toFull>=0) snprintf(chargeEstimate,sizeof(chargeEstimate),"%d ч %02d мин",toFull/60,toFull%60);
+    else snprintf(chargeEstimate,sizeof(chargeEstimate),"нет надёжной оценки");
 
-    char text[320];
-    if (stats.sessionActive) {
-        snprintf(text, sizeof(text),
-                 "MAX17048 · J13\nЗаряд: %d%% · %d.%02d В\nРабота от батареи: %s\n"
-                 "Осталось до 10%%: %s\nСессия: %d%% → %d%% · %d–%d мВ\n"
-                 "Всего разрядов: %lu ч %02lu мин",
-                 pct, mv / 1000, (mv % 1000) / 10, session, estimate,
-                 stats.sessionStartPct, stats.sessionEndPct,
-                 stats.sessionMinMv, stats.sessionMaxMv,
-                 (unsigned long)(stats.dischargeSeconds / 3600),
-                 (unsigned long)((stats.dischargeSeconds % 3600) / 60));
-    } else {
-        snprintf(text, sizeof(text),
-                 "MAX17048 · J13\nЗаряд: %d%% · %d.%02d В\n"
-                 "Работа от батареи: ожидание подтверждения разряда\n"
-                 "Прогноз до 10%%: %s\n%s\n"
-                 "Сессий: %lu · всего разряд: %lu ч %02lu мин",
-                 pct, mv / 1000, (mv % 1000) / 10, estimate, lastInfo,
-                 (unsigned long)stats.sessions,
-                 (unsigned long)(stats.dischargeSeconds / 3600),
-                 (unsigned long)((stats.dischargeSeconds % 3600) / 60));
-    }
-
-    if (strcmp(lv_label_get_text(setBattInfo), text) != 0)
-        lv_label_set_text(setBattInfo, text);
+    const float observedD=st.observedDischargePercentPerHour();
+    const float observedC=st.observedChargePercentPerHour();
+    char text[900];
+    snprintf(text,sizeof(text),
+        "MAX17048 · J13\n"
+        "Состояние: %d%% · %d.%02d В · %s\n"
+        "CRATE: %+.2f %%/ч (оценка микросхемы)\n"
+        "Напряжение за всё время: %d.%02d–%d.%02d В\n"
+        "Разрядные сессии: %lu · всего %s\n"
+        "Текущий разряд: %s · %d%% → %d%% · %d–%d мВ\n"
+        "Последний разряд: %s · %d%% → %d%%%s\n"
+        "Время последнего разряда: %s — %s\n"
+        "Наблюдаемый расход: %s\n"
+        "Прогноз до 10%%: %s\n"
+        "Зарядные сессии: %lu · всего %s\n"
+        "Текущая зарядка: %s · %d%% → %d%% · %d–%d мВ\n"
+        "Последняя зарядка: %s · %d%% → %d%%%s\n"
+        "Время последней зарядки: %s — %s\n"
+        "Наблюдаемая скорость зарядки: %s\n"
+        "Прогноз до 100%%: %s\n"
+        "Набранный SOC: %.1f экв. полных зарядов",
+        pct,mv/1000,(mv%1000)/10,mode,crate,
+        st.minMv/1000,(st.minMv%1000)/10,st.maxMv/1000,(st.maxMv%1000)/10,
+        (unsigned long)st.sessions,totalDischarge,
+        st.sessionActive?activeD:"нет",st.sessionStartPct,st.sessionEndPct,st.sessionMinMv,st.sessionMaxMv,
+        lastD,st.lastSessionStartPct,st.lastSessionEndPct,st.lastSessionIncomplete?" · прервано":"",
+        lastDStart,lastDEnd,
+        observedD>0.0f?"есть": "недостаточно данных",estimate,
+        (unsigned long)st.chargeSessions,totalCharge,
+        st.chargeSessionActive?activeC:"нет",st.chargeSessionStartPct,st.chargeSessionEndPct,
+        st.chargeSessionMinMv,st.chargeSessionMaxMv,
+        lastC,st.lastChargeSessionStartPct,st.lastChargeSessionEndPct,
+        st.lastChargeSessionIncomplete?" · прервано":"",lastCStart,lastCEnd,
+        observedC>0.0f?"есть":"недостаточно данных",chargeEstimate,
+        (double)st.cyclesDeci()/10.0);
+    // Display observed rates separately from CRATE; avoid inventing a numeric
+    // value when the sample history has not yet established a stable trend.
+    if (strcmp(lv_label_get_text(setBattInfo),text)!=0)
+        lv_label_set_text(setBattInfo,text);
 }
 
 void HorizonUI::buildSetBattery(void)
@@ -1542,7 +1567,7 @@ void HorizonUI::buildSetBattery(void)
     refreshBatteryInfo();
 
     lv_obj_t *hint = lv_label_create(body);
-    lv_label_set_text(hint, "Прогноз строится по CRATE и наблюдаемому расходу SOC до 10% заряда. Он уточняется по мере работы. После перезапуска время выключения не прибавляется; статистика сохраняется в LittleFS.");
+    lv_label_set_text(hint, "Время сессий считается только по измерениям при включённом ПДА. После выключения активная сессия закрывается как прерванная, а простой не включается в часы работы. Даты берутся из BM8563. MAX17048 не измеряет ток и ёмкость в мА·ч.");
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(hint, lv_pct(100));
     lv_obj_set_style_text_font(hint, HorizonTheme::fontSmall(), LV_PART_MAIN);
