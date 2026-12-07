@@ -680,14 +680,19 @@ void HorizonUI::buildSetTime(void)
     lv_obj_set_style_text_font(timeCur, HorizonTheme::fontMedium(), LV_PART_MAIN);
     {
         char tb[16];
-        fmtTime(view->getActTime(), tb, sizeof(tb));
-        lv_label_set_text_fmt(timeCur, "Сейчас: %s", tb);
+        const uint32_t epoch = view->getActTime();
+        if (epoch > 1000000) {
+            fmtTime(epoch, tb, sizeof(tb));
+            lv_label_set_text_fmt(timeCur, "Сейчас: %s", tb);
+        } else {
+            lv_label_set_text(timeCur, "Сейчас: не установлено");
+        }
     }
     {
         char db[16];
         fmtDate(manualTimeBase(view), db, sizeof(db));
         lv_obj_t *dl = lv_label_create(body);
-        lv_label_set_text_fmt(dl, "Дата: %s", db);
+        lv_label_set_text_fmt(dl, "Дата для установки: %s", db);
         lv_obj_set_style_text_font(dl, HorizonTheme::fontSmall(), LV_PART_MAIN);
         lv_obj_set_style_text_color(dl, hzColor(HorizonTheme::current().textDim), LV_PART_MAIN);
     }
