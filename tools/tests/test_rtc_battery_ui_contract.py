@@ -45,7 +45,7 @@ def main():
     assert 'kTimeSyncMagic = "HZT1"' not in view
     assert "setManualTime" in view and "HorizonRtc::instance().setEpoch(epoch)" in view
     task_start = view.index("void HorizonView::task_handler(void)")
-    task_end = view.index("\\nconst char *HorizonView::resetReasonName", task_start)
+    task_end = view.index("const char *HorizonView::resetReasonName", task_start)
     task = view[task_start:task_end]
     assert "lastRtcRefreshMs" in view_h and "HorizonRtc::instance().getEpoch()" in task
     assert "30000u" in task and "setActTime(rtcEpoch > 1000000 ? rtcEpoch : 0)" in task
