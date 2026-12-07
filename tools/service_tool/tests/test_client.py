@@ -1,4 +1,5 @@
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from client import ProtocolError, ServiceClient, ServiceError, ServiceTimeout
 from protocol import Command, Frame, FrameKind, FrameParser, decode_json, encode_frame, encode_json
@@ -91,6 +92,18 @@ class ServiceClientTests(unittest.TestCase):
         self.assertEqual(response.payload, b"done")
         self.assertEqual(client.events[0].payload, b"boot")
 
+    def test_event_after_response_in_same_read_is_not_lost(self):
+        def responder(request):
+            return [
+                Frame(FrameKind.RESPONSE, request.command, request.sequence, b"done"),
+                Frame(FrameKind.EVENT, Command.GET_LOG, 0, b"after-response"),
+            ]
+
+        client = ServiceClient(FakeSerial(responder))
+        response = client.request(Command.GET_INFO, timeout=0.1)
+        self.assertEqual(response.payload, b"done")
+        self.assertEqual(client.events[0].payload, b"after-response")
+
     def test_unmatched_old_response_is_queued(self):
         def responder(request):
             return [
@@ -102,6 +115,17 @@ class ServiceClientTests(unittest.TestCase):
         response = client.request(Command.GET_INFO, timeout=0.1)
         self.assertEqual(response.payload, b"current")
         self.assertEqual(client.unmatched[0].payload, b"old")
+
+    def test_concurrent_calls_are_serialized_with_unique_sequences(self):
+        def responder(request):
+            return Frame(FrameKind.RESPONSE, request.command, request.sequence, b"ok")
+
+        client = ServiceClient(FakeSerial(responder))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            responses = list(pool.map(
+                lambda _: client.request(Command.GET_INFO, timeout=0.1), range(4)
+            ))
+        self.assertEqual(sorted(frame.sequence for frame in responses), [1, 2, 3, 4])
 
     def test_response_with_wrong_command_is_protocol_error(self):
         def responder(request):
