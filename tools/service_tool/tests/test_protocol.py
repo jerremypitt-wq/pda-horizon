@@ -1,6 +1,6 @@
 import unittest
 
-from protocol import (
+from tools.service_tool.protocol import (
     Command,
     Frame,
     FrameKind,
