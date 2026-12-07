@@ -173,7 +173,7 @@ void HorizonView::init(IClientBase *client)
     mapStore.loadAll();     // точки карты /hzmap
     batStats.load();        // наблюдения батареи, включая активную/последнюю сессию
     if (batStats.dirty && batStats.save())
-        ILOG_INFO("Horizon: battery history migrated/recovered to HZBAT2");
+        ILOG_INFO("Horizon: battery history migrated/recovered to HZBAT3");
 #ifdef HORIZON_PACKET_LINK
     const uint32_t hzDataReadyMs = millis();
 #endif
