@@ -39,6 +39,36 @@ def main():
     assert "Последний разряд:" in setup and "прерван" in setup
     assert "rtcPresent()" in setup and "rtcVoltageLow()" in setup
 
+    # Hermes rebuilds its time section through settingsOpen() because its
+    # builder appends into an existing settings body. Horizon uses a dedicated
+    # screen: buildSetTime() clears that screen before rebuilding it, so calling
+    # the builder directly is intentional and must not duplicate widgets.
+    apply_start = setup.index("void HorizonUI::cbTimeApply(")
+    apply_end = setup.index("\\nvoid HorizonUI::", apply_start + 1)
+    time_apply = setup[apply_start:apply_end]
+    builder_start = setup.index("void HorizonUI::buildSetTime(")
+    builder_end = setup.index("\\nvoid HorizonUI::", builder_start + 1)
+    time_builder = setup[builder_start:builder_end]
+    assert "self->view->setManualTime(epoch);" in time_apply
+    assert "self->buildSetTime();" in time_apply
+    assert "clearScreen(Screen::SET_TIME);" in time_builder
+
+    # The battery screen must refresh while it remains open; a one-time render
+    # on entry would leave SOC, CRATE and the runtime estimate stale.
+    ui = (ROOT / "src/horizon/HorizonUI.cpp").read_text(encoding="utf-8")
+    tick_start = ui.index("void HorizonUI::tick(void)")
+    tick_end = ui.index("\\nvoid HorizonUI::", tick_start + 1)
+    ui_tick = ui[tick_start:tick_end]
+    assert "if (current == Screen::SET_BATTERY)" in ui_tick
+    assert "refreshBatteryInfo();" in ui_tick
+
+    # Every scheduled MAX poll probes VERSION again. This is the Horizon
+    # equivalent of Hermes' recovery path after the gauge or I2C bus returns.
+    poll_start = battery.index("bool hzBatteryPoll(")
+    poll_body = battery[poll_start:]
+    assert "st = HzBatteryState{};" in poll_body
+    assert "readReg(kVersion, version)" in poll_body
+
     # Keep Horizon's established over-the-air clock packet unchanged.
     assert 'kTimeSyncMagic = "HZT1"' in view
     print("RTC/MAX17048 integration contract: PASS")
