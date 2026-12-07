@@ -44,10 +44,10 @@ def main():
     # screen: buildSetTime() clears that screen before rebuilding it, so calling
     # the builder directly is intentional and must not duplicate widgets.
     apply_start = setup.index("void HorizonUI::cbTimeApply(")
-    apply_end = setup.index("\\nvoid HorizonUI::", apply_start + 1)
+    apply_end = setup.index("\nvoid HorizonUI::", apply_start + 1)
     time_apply = setup[apply_start:apply_end]
     builder_start = setup.index("void HorizonUI::buildSetTime(")
-    builder_end = setup.index("\\nvoid HorizonUI::", builder_start + 1)
+    builder_end = setup.index("\nvoid HorizonUI::", builder_start + 1)
     time_builder = setup[builder_start:builder_end]
     assert "self->view->setManualTime(epoch);" in time_apply
     assert "self->buildSetTime();" in time_apply
@@ -57,7 +57,7 @@ def main():
     # on entry would leave SOC, CRATE and the runtime estimate stale.
     ui = (ROOT / "src/horizon/HorizonUI.cpp").read_text(encoding="utf-8")
     tick_start = ui.index("void HorizonUI::tick(void)")
-    tick_end = ui.index("\\nvoid HorizonUI::", tick_start + 1)
+    tick_end = ui.index("\nvoid HorizonUI::", tick_start + 1)
     ui_tick = ui[tick_start:tick_end]
     assert "if (current == Screen::SET_BATTERY)" in ui_tick
     assert "refreshBatteryInfo();" in ui_tick
