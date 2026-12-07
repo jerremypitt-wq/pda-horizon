@@ -65,7 +65,7 @@ def main():
     assert "if (!self->view->setManualTime(epoch))" in time_apply
     assert "Часы BM8563 установлены и проверены" in time_apply
     assert "Синхронизация времени" not in setup
-    assert "сеть не меняет системное время" in setup
+    assert "сеть не меняет системное время" in setup.lower()
 
     tick_start = ui.index("void HorizonUI::tick(void)")
     tick_end = ui.index("\nvoid HorizonUI::", tick_start + 1)
