@@ -84,16 +84,19 @@ int main()
 
     HzBatteryStats restored;
     restored.load();
-    assert(!restored.dirty && restored.sessions == 1 && !restored.sessionActive);
-    assert(restored.chargeSessions == 1 && !restored.chargeSessionActive);
+    assert(restored.dirty && restored.sessions == 1 && !restored.sessionActive);
+    // The active second charge is closed as an interrupted session at reboot.
+    assert(restored.chargeSessions == 2 && !restored.chargeSessionActive);
+    assert(restored.lastChargeSessionIncomplete && restored.lastChargeSessionSeconds == 0);
+    assert(restored.lastChargeSessionStartEpoch == t0 + 390);
     assert(restored.chargeStarts == 2 && restored.dischargeStarts == 1);
     assert(restored.chargeSeconds == 30 && restored.dischargeSeconds == 300);
     assert(restored.minMv == 3490 && restored.maxMv == 3600);
     assert(restored.charged256 == 256);
     assert(restored.lastSessionStartPct == 70 && restored.lastSessionEndPct == 69);
     assert(restored.lastSessionStartEpoch == t0 + 60);
-    assert(restored.lastChargeSessionStartEpoch == t0);
-    assert(restored.lastChargeSessionEndEpoch == t0 + 30);
+    assert(restored.lastChargeSessionStartEpoch == t0 + 390);
+    assert(restored.lastChargeSessionEndEpoch == t0 + 390);
 
     // Old HZBAT1 totals migrate without data loss.
     LittleFS.files["/horizon.battery"] = "HZBAT1 4 3 120 90 512 3300 4100\n";
