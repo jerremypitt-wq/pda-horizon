@@ -62,6 +62,8 @@ int main()
     }
     assert(stats.sessionSeconds == 300 && stats.dischargeSeconds == 300);
     assert(stats.remainingMinutes(69, false, 0.0f) == 295);
+    // A previous discharge session must not create an ETA while the battery is charging.
+    assert(stats.remainingMinutes(75, true, 5.0f) == -1);
     assert(stats.observedDischargePercentPerHour() == 12.0f);
 
     // Charge begins and closes the discharge session.
