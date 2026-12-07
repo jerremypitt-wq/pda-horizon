@@ -19,7 +19,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLASHER_DIR = os.path.abspath(os.path.join(HERE, "..", "flasher"))
 
-FW_DIR_NAME = "firmware-hz"
+FW_DIR_NAME = "firmware-hz-horizon"
 ENV = "elecrow-adv-35-tft"
 FW_TAG = "v2.8.1.8e6a88d"
 FW_URL = "https://github.com/meshtastic/firmware"
